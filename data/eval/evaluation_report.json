@@ -1,0 +1,430 @@
+{
+  "total_documents": 44,
+  "negative_controls": 13,
+  "detector_mode": "semantic_frame_fallback",
+  "icp_filter_accuracy": 1.0,
+  "direct_metrics": {
+    "true_positives": 31,
+    "false_positives": 6,
+    "false_negatives": 1,
+    "precision": 0.8378,
+    "recall": 0.9688,
+    "f1": 0.8986
+  },
+  "indirect_metrics": {
+    "true_positives": 26,
+    "false_positives": 1,
+    "false_negatives": 8,
+    "precision": 0.963,
+    "recall": 0.7647,
+    "f1": 0.8525
+  },
+  "overall_metrics": {
+    "true_positives": 63,
+    "false_positives": 1,
+    "false_negatives": 3,
+    "precision": 0.9844,
+    "recall": 0.9545,
+    "f1": 0.9692
+  },
+  "failure_count": 4,
+  "failure_cases": [
+    {
+      "doc_id": "eval_26",
+      "company_name": "Delta Staffing Solutions",
+      "title": "Material Planner (Client: Wolverine Hydraulics)",
+      "expected_icp": true,
+      "predicted_icp": true,
+      "expected_signals": [
+        {
+          "signal_id": "manual_daily_shortage_reports",
+          "match_type": "direct"
+        },
+        {
+          "signal_id": "pfep_or_kanban_implementation",
+          "match_type": "direct"
+        }
+      ],
+      "predicted_signals": [
+        {
+          "signal_id": "manual_daily_shortage_reports",
+          "match_type": "direct",
+          "quote": "On behalf of our client, Wolverine Hydraulics, prepare the daily shortage report and manage Kanban replenishment in Michigan."
+        }
+      ],
+      "missed_signal_ids": [
+        "pfep_or_kanban_implementation"
+      ],
+      "false_positive_signal_ids": [],
+      "notes": "Staffing agency posting that names real client Wolverine Hydraulics."
+    },
+    {
+      "doc_id": "eval_41",
+      "company_name": "Boreal Marine Fabrication",
+      "title": "SEC 10-Q Filing (2026-11-10)",
+      "expected_icp": true,
+      "predicted_icp": true,
+      "expected_signals": [
+        {
+          "signal_id": "inventory_reduction_mandate",
+          "match_type": "indirect"
+        }
+      ],
+      "predicted_signals": [],
+      "missed_signal_ids": [
+        "inventory_reduction_mandate"
+      ],
+      "false_positive_signal_ids": [],
+      "notes": "Intentional hard indirect failure case: paraphrased cash flow lockup from unpredictable inbound supply without 'working capital' or 'inventory turns' keywords."
+    },
+    {
+      "doc_id": "eval_42",
+      "company_name": "Crestview Metalworks",
+      "title": "How Crestview Metalworks eliminated daily shortage spreadsheets two years ago",
+      "expected_icp": true,
+      "predicted_icp": true,
+      "expected_signals": [],
+      "predicted_signals": [
+        {
+          "signal_id": "manual_daily_shortage_reports",
+          "match_type": "indirect",
+          "quote": "How Crestview Metalworks eliminated daily shortage spreadsheets two years ago"
+        }
+      ],
+      "missed_signal_ids": [],
+      "false_positive_signal_ids": [
+        "manual_daily_shortage_reports"
+      ],
+      "notes": "Intentional hard temporal failure case: past-tense solved problem that regex/frame detector flags as active pain."
+    },
+    {
+      "doc_id": "eval_43",
+      "company_name": "Harbor Valve & Pump Inc.",
+      "title": "Materials Coordinator",
+      "expected_icp": true,
+      "predicted_icp": true,
+      "expected_signals": [
+        {
+          "signal_id": "manual_daily_shortage_reports",
+          "match_type": "indirect"
+        }
+      ],
+      "predicted_signals": [],
+      "missed_signal_ids": [
+        "manual_daily_shortage_reports"
+      ],
+      "false_positive_signal_ids": [],
+      "notes": "Intentional hard multi-sentence indirect failure case: morning export + red-flag part lists split across separate sentences without standard phrase."
+    }
+  ],
+  "per_document_summary": [
+    {
+      "doc_id": "eval_01",
+      "company": "Acme Precision Manufacturing Inc.",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_02",
+      "company": "Hadrian Automation",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_03",
+      "company": "Bright Machines",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_04",
+      "company": "Ursa Propulsion Corp.",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_05",
+      "company": "Formlabs",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_06",
+      "company": "Midwest Valve Systems",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_07",
+      "company": "Apex Aero Structures",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_08",
+      "company": "Heartland Battery Corp",
+      "expected_count": 1,
+      "predicted_count": 1,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_09",
+      "company": "Great Lakes Robotics",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_10",
+      "company": "Sierra MedTech Devices",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_11",
+      "company": "Cascade Composites",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_12",
+      "company": "Sunbelt Solar Hardware",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_13",
+      "company": "Badger Industrial Equipment Inc.",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_14",
+      "company": "Patriot CNC Dynamics",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_15",
+      "company": "Redstone Packaging Corp",
+      "expected_count": 3,
+      "predicted_count": 3,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_16",
+      "company": "Vanguard Medical Assemblies",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_17",
+      "company": "Ironclad Forging Co.",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_18",
+      "company": "Pacific Photonics Manufacturing",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_19",
+      "company": "Kestrel Defense Hardware",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_20",
+      "company": "BlueRidge Sensors Inc.",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_21",
+      "company": "Summit Aerospace Fasteners",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_22",
+      "company": "Heartland Precision Castings",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_23",
+      "company": "Titan Battery Systems",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_24",
+      "company": "Great Plains Agricultural Mfg",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_25",
+      "company": "NorthStar Medical Devices",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_26",
+      "company": "Delta Staffing Solutions",
+      "expected_count": 2,
+      "predicted_count": 1,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_27",
+      "company": "Keystone Plastic Extrusions",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_28",
+      "company": "Liberty Drone Systems",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_29",
+      "company": "TPI Staffing Inc.",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_30",
+      "company": "CloudFlow SaaS Inc.",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_31",
+      "company": "EuroTech GmbH",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_32",
+      "company": "MegaMotors Global",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_33",
+      "company": "MicroShop Fabrication",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_34",
+      "company": "Heartland Precision Castings",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_35",
+      "company": "Pacific Photonics Manufacturing",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_36",
+      "company": "BlueRidge Sensors Inc.",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_37",
+      "company": "Vanguard Medical Assemblies",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_38",
+      "company": "Great Lakes Robotics",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_39",
+      "company": "Summit Aerospace Fasteners",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_40",
+      "company": "Atlas Commercial REIT",
+      "expected_count": 0,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_41",
+      "company": "Boreal Marine Fabrication",
+      "expected_count": 1,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_42",
+      "company": "Crestview Metalworks",
+      "expected_count": 0,
+      "predicted_count": 1,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_43",
+      "company": "Harbor Valve & Pump Inc.",
+      "expected_count": 1,
+      "predicted_count": 0,
+      "icp_match": true
+    },
+    {
+      "doc_id": "eval_44",
+      "company": "Apex Precision Manufacturing Inc.",
+      "expected_count": 2,
+      "predicted_count": 2,
+      "icp_match": true
+    }
+  ]
+}

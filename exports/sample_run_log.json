@@ -1,0 +1,30 @@
+{
+  "run_id": "run_ebe1c90be9",
+  "mode": "on_demand",
+  "status": "completed",
+  "started_at": "2026-12-02T19:09:18.601094+00:00",
+  "finished_at": "2026-12-02T19:09:54.233981+00:00",
+  "query": "",
+  "region": "US",
+  "sources_hit": [
+    "greenhouse",
+    "lever",
+    "ashby",
+    "smartrecruiters",
+    "sec_edgar",
+    "google_news"
+  ],
+  "documents_fetched": 1062,
+  "documents_cached_hits": 109,
+  "documents_after_icp": 950,
+  "staffing_dropped": 35,
+  "staffing_resolved": 2,
+  "matches_found": 194,
+  "companies_ranked": 32,
+  "llm_mode": "semantic_frame_fallback",
+  "llm_tokens_input": 0,
+  "llm_tokens_output": 0,
+  "llm_cost_usd": 0.0,
+  "cost_per_100_docs_usd": 0.0,
+  "errors": []
+}
