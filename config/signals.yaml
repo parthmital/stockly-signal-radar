@@ -1,0 +1,451 @@
+# Stockly Signal Radar - Buying Signals Catalog
+# Edit or extend signals here without modifying application code.
+# Strengths: Very high (5.0), High (4.0), Medium-high (3.0), Conditional (1.0), Low (0.5)
+
+version: "1.0"
+
+strength_weights:
+  "Very high": 5.0
+  "High": 4.0
+  "Medium-high": 3.0
+  "Conditional": 1.0
+  "Low": 0.5
+
+signals:
+  - id: material_shortages_disrupt_production
+    name: Material shortages disrupt production
+    strength: Very high
+    stockly_modules:
+      - AI Control Tower
+      - Conversational Digital Twin
+    buyer_personas:
+      - Plant Manager
+      - VP Supply Chain
+      - Materials Manager
+    outreach_template: >-
+      Saw your team is dealing with material shortages hitting production schedules
+      ("{quote_excerpt}"). Stockly sits on top of your ERP to flag part-level stockout risks
+      before lines stall.
+    direct_patterns:
+      - '(?i)\b(?:material|part|component|raw material)\s+shortages?\b.{0,80}\b(?:disrupt(?:s|ed|ing)?|halt(?:s|ed|ing)?|stop(?:s|ped|ping)?|impact(?:s|ed|ing)?|delay(?:s|ed|ing)?|down(?:time)?|line)\b'
+      - '(?i)\b(?:production|assembly|manufacturing)\s+(?:stops?|stoppages?|delays?|halts?|downtime)\b.{0,80}\b(?:shortages?|stockouts?|missing parts?)\b'
+      - '(?i)\bline[- ]down\b.{0,60}\b(?:shortage|missing|material|component|parts?)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:line[- ]down|line stops?|idle lines?|unplanned downtime|build plan misses?|missed ship(?:ments?| dates?)|starved lines?)\b'
+          - '(?i)\b(?:missing|late)\s+(?:components?|materials?|parts?|assemblies?|kits?)\b'
+          - '(?i)\b(?:clear[- ]to[- ]build|ctb|kitting|kit readiness|work order readiness)\b'
+        context_any:
+          - '(?i)\b(?:production|manufacturing|assembly|plant|floor|shop floor|build|schedule|output|throughput|line|downtime|factory)\b'
+        confidence: 0.84
+        reason: "Sentence describes production or build schedule disruption caused by missing or short components."
+      - anchor_any:
+          - '(?i)\b(?:prevent|mitigate|resolve|eliminate|avoid)\s+(?:stockouts?|shortages?|line stops?|build delays?)\b'
+          - '(?i)\b(?:critical|chronic)\s+(?:shortages?|stock[- ]?outs?|backorders?)\b'
+        context_any:
+          - '(?i)\b(?:manufacturing|plant|production|assembly|supply|inventory|material)\b'
+        confidence: 0.80
+        reason: "Active shortage mitigation tied to manufacturing or assembly continuity."
+    negative_exclusions:
+      - '(?i)\blabor shortage\b'
+      - '(?i)\btalent shortage\b'
+      - '(?i)\bstaffing shortage\b'
+
+  - id: excess_inventory_and_shortages_coexist
+    name: Excess inventory and shortages coexist
+    strength: Very high
+    stockly_modules:
+      - AI Control Tower
+      - Demand Analysis & Forecasting
+      - ERP Write-Back & Optimization
+    buyer_personas:
+      - VP Supply Chain
+      - Director of Supply Chain Planning
+      - Materials Manager
+    outreach_template: >-
+      Noticed you're balancing excess stock alongside recurring part shortages
+      ("{quote_excerpt}"). Stockly recalibrates per-SKU safety stock dynamically on top of your ERP
+      to cut slow-moving cash lockup while protecting line availability.
+    direct_patterns:
+      - '(?i)\b(?:excess|obsolete|surplus|overstock)\b.{0,90}\b(?:shortages?|stockouts?|backorders?)\b'
+      - '(?i)\b(?:shortages?|stockouts?)\b.{0,90}\b(?:excess|obsolete|surplus|overstock)\b'
+      - '(?i)\bwrong inventory\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:e&o|excess and obsolete|slow[- ]moving|aged inventory|bloated inventory|dead stock)\b'
+        context_any:
+          - '(?i)\b(?:shortfalls?|shortages?|stockouts?|service levels?|fill rates?|availability|backorders?|missing|stalls?|build)\b'
+        confidence: 0.86
+        reason: "Coexistence of excess/obsolete stock and availability gaps indicates imbalanced SKU buffers."
+      - anchor_any:
+          - '(?i)\b(?:rebalance|right[- ]?size|balance)\s+(?:inventory|stock)\b'
+        context_any:
+          - '(?i)\b(?:shortages?|stockouts?|excess|obsolete|slow[- ]moving|working capital|service level)\b'
+        confidence: 0.78
+        reason: "Inventory rebalancing effort addresses simultaneous overstock and stockout pain."
+    negative_exclusions: []
+
+  - id: safety_stock_lead_times_reviewed_periodically
+    name: Safety stock and lead times reviewed periodically
+    strength: Very high
+    stockly_modules:
+      - Demand Analysis & Forecasting
+      - ERP Write-Back & Optimization
+    buyer_personas:
+      - Materials Manager
+      - Supply Chain Planning Manager
+      - Inventory Control Manager
+    outreach_template: >-
+      Saw your planning team still reviews safety stocks and lead times manually
+      ("{quote_excerpt}"). Stockly continuously learns actual supplier lead-time drift and
+      demand variance per SKU and writes updated parameters back to your ERP.
+    direct_patterns:
+      - '(?i)\b(?:review|update|maintain|recalculate|adjust|audit)\b.{0,60}\bsafety stock\b.{0,60}\blead times?\b'
+      - '(?i)\b(?:safety stock|reorder points?|min/?max|par levels?)\b.{0,70}\b(?:quarterly|monthly|annually|periodically|annual|semi-annual)\b'
+      - '(?i)\bstatic\s+(?:safety stock|lead times?|reorder points?|mrp parameters?)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:safety stock|reorder points?|rop|min/?max levels?|order quantities|lot sizes?|eoq)\b'
+        context_any:
+          - '(?i)\b(?:lead time|erp|mrp|sap|netsuite|oracle|epicor|infor|qad|dynamics|excel|spreadsheet|manual|review|tune|calibrat)\b'
+        confidence: 0.80
+        reason: "Manual or periodic tuning of static ERP planning parameters (safety stock, ROP, min/max)."
+      - anchor_any:
+          - '(?i)\b(?:lead[- ]time\s+(?:drift|variability|updates?|maintenance|accuracy)|planning parameters?|item master parameters?)\b'
+        context_any:
+          - '(?i)\b(?:mrp|erp|inventory|planning|replenishment|supplier)\b'
+        confidence: 0.82
+        reason: "Lead-time maintenance or drift management points to static MRP master data."
+    negative_exclusions: []
+
+  - id: supplier_delays_manual_investigation
+    name: Supplier delays require manual order-impact investigation
+    strength: Very high
+    stockly_modules:
+      - Supplier Risk Monitoring
+      - Conversational Digital Twin
+    buyer_personas:
+      - Supply Chain Manager
+      - Materials Manager
+      - Procurement Manager
+    outreach_template: >-
+      Noticed planners have to chase past-due POs and manually trace which production jobs slip
+      ("{quote_excerpt}"). Stockly flags supplier delays automatically and simulates downstream
+      work-order impact in seconds.
+    direct_patterns:
+      - '(?i)\binvestigat(?:e|ing)\s+(?:supplier|vendor)\s+delays?\b.{0,80}\b(?:order|production|impact(?:s|ed|ing)?|schedule)\b'
+      - '(?i)\b(?:supplier|vendor)\s+delays?\b.{0,80}\b(?:manual|assess|investigat|trace|determin|escalat)\w*\b.{0,60}\b(?:impact|orders?|jobs?|builds?|schedules?)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:past[- ]due\s+pos?|late\s+(?:deliveries|shipments|suppliers?|vendors?|pos?|orders?)|open\s+purchase\s+orders?|delayed\s+(?:shipments?|deliveries|materials?))\b'
+        context_any:
+          - '(?i)\b(?:chase|follow[- ]?up|track|escalat|impact|slip|work orders?|production|schedule|assemblies|reschedul)\b'
+        confidence: 0.84
+        reason: "Manually chasing late or past-due supplier POs to assess downstream production impact."
+      - anchor_any:
+          - '(?i)\b(?:push[- ]?outs?|pull[- ]?ins?|po\s+reschedul(?:e|ing)|delivery\s+exception)\b'
+        context_any:
+          - '(?i)\b(?:supplier|vendor|mrp|erp|infor|sap|oracle|netsuite|production|shortage|material|buyer)\b'
+        confidence: 0.81
+        reason: "Manual PO exception and push-out/pull-in management across suppliers and production."
+    negative_exclusions: []
+
+  - id: pfep_or_kanban_implementation
+    name: PFEP or Kanban implementation
+    strength: Very high
+    stockly_modules:
+      - ERP Write-Back & Optimization
+      - AI Control Tower
+    buyer_personas:
+      - Materials Manager
+      - Continuous Improvement Manager
+      - Plant Manager
+    outreach_template: >-
+      Saw you're rolling out PFEP / Kanban replenishment loops across operations
+      ("{quote_excerpt}"). Stockly automates PFEP calculations and dynamically right-sizes Kanban
+      loop quantities on top of your ERP.
+    direct_patterns:
+      - '(?i)\b(?:pfep|plan for every part)\b'
+      - '(?i)\bkanban\b.{0,70}\b(?:implement|rollout|roll[- ]out|design|manage|maintain|replenish|material|inventory|two[- ]bin|e-?kanban)\b'
+      - '(?i)\b(?:implement|launch|deploy|lead|own)\b.{0,50}\b(?:kanban|pfep)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:two[- ]bin|2[- ]bin|point[- ]of[- ]use|pou\s+replenishment|supermarket\s+replenishment|pull\s+system|milk[- ]run|water[- ]spider|tugger\s+routes?)\b'
+        context_any:
+          - '(?i)\b(?:inventory|material|parts?|components?|line|manufacturing|plant|warehouse|replenish|card|loop|machining|shop floor)\b'
+        confidence: 0.86
+        reason: "Point-of-use replenishment, two-bin, or pull-system design is a Kanban/PFEP workflow."
+    negative_exclusions:
+      - '(?i)\b(?:jira|trello|scrum|agile|software)\s+kanban\b'
+      - '(?i)\bkanban\s+board\b.{0,40}\b(?:software|sprint|ticket|engineering|devops)\b'
+
+  - id: inventory_reduction_mandate
+    name: Inventory reduction mandate without service compromise
+    strength: Very high
+    stockly_modules:
+      - Demand Analysis & Forecasting
+      - ERP Write-Back & Optimization
+    buyer_personas:
+      - VP Supply Chain
+      - COO / VP Operations
+      - CFO / Finance Lead
+    outreach_template: >-
+      Saw your mandate to reduce inventory and unlock working capital while protecting on-time
+      delivery ("{quote_excerpt}"). Stockly identifies exact SKU-level buffers you can safely trim
+      without risking OTIF.
+    direct_patterns:
+      - '(?i)\b(?:reduce|lower|cut|optimize)\s+(?:inventory|stock)\b.{0,80}\b(?:without|while\s+(?:maintaining|keeping|improving|protecting))\b.{0,60}\b(?:service|otif|on[- ]time|availability|fill rate)\b'
+      - '(?i)\bworking capital\b.{0,70}\b(?:inventory|reduce|reduction|free up|unlock|turns)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:inventory turns?|days\s+(?:of\s+)?inventory|dioh?|working capital|cash conversion)\b'
+        context_any:
+          - '(?i)\b(?:improve|increase|reduce|free up|unlock|release|optimize|target|mandate|goal|drag|on[- ]time|otif|service level|fill rate)\b'
+        confidence: 0.82
+        reason: "Mandate to improve inventory turns or free working capital while maintaining service levels."
+    negative_exclusions: []
+
+  - id: manual_daily_shortage_reports
+    name: Manual daily shortage reports
+    strength: High
+    stockly_modules:
+      - AI Control Tower
+    buyer_personas:
+      - Materials Manager
+      - Master Scheduler
+      - Production Control Manager
+    outreach_template: >-
+      Saw you're hiring to maintain daily shortage / hot-part lists manually
+      ("{quote_excerpt}"). We help manufacturing teams replace morning Excel shortage tracking with
+      Stockly's live AI Control Tower alerts.
+    direct_patterns:
+      - '(?i)\b(?:daily|morning|weekly)\s+(?:shortage|hot[- ]?list|open[- ]?order|backorder|stockout)\s+(?:report|meeting|call|tracker|spreadsheet)\b'
+      - '(?i)\bshortage\s+(?:report|tracker|dashboard|meeting)s?\b.{0,60}\b(?:excel|spreadsheet|manual|daily|morning|prepare|compile|publish)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:hot[- ]?list|short[- ]?list|shortage\s+list|short\s+parts?|critical\s+parts?\s+list|clear[- ]to[- ]build\s+(?:trackers?|reports?|sheets?)|tier\s+1\s+meeting)\b'
+        context_any:
+          - '(?i)\b(?:daily|morning|shift|standup|excel|spreadsheets?|vlookup|pivot|report|production|compile|own|track)\b'
+        confidence: 0.83
+        reason: "Maintaining a daily hot list or clear-to-build sheet relies on manual shortage reporting."
+      - anchor_any:
+          - '(?i)\b(?:excel|spreadsheets?|csv|manual\s+reports?)\b'
+        context_any:
+          - '(?i)\b(?:shortage|stockout|backorder|open po|past[- ]due|inventory tracking|mrp exception)\b'
+        confidence: 0.78
+        reason: "Using spreadsheets to reconcile MRP exceptions or open-order shortages manually."
+    negative_exclusions: []
+
+  - id: emergency_purchases_expediting
+    name: Emergency purchases / expediting
+    strength: High
+    stockly_modules:
+      - Supplier Risk Monitoring
+      - AI Control Tower
+    buyer_personas:
+      - Procurement Manager
+      - Materials Manager
+      - Buyer / Supply Chain Lead
+    outreach_template: >-
+      Noticed expediting and premium freight are part of the daily supply workflow
+      ("{quote_excerpt}"). Stockly surfaces early lead-time risk so planners resolve shortages
+      before paying expedite fees.
+    direct_patterns:
+      - '(?i)\b(?:expedit(?:e|ing)|rush\s+(?:orders?|purchases?)|emergency\s+(?:purchases?|buys?|orders?)|spot\s+buys?)\b.{0,70}\b(?:material|part|component|supplier|vendor|freight|shortage|production)\b'
+      - '(?i)\bexpedit(?:e|ing)\s+(?:critical|short|late|delayed)\s+(?:materials?|parts?|components?|pos?|deliveries)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:premium\s+freight|air\s+freight|hot[- ]?shot|charter|overnight\s+shipping|expedite\s+fees?)\b'
+        context_any:
+          - '(?i)\b(?:supplier|vendor|ship\s+dates?|production|line|shortage|delivery|cost|reduce)\b'
+        confidence: 0.85
+        reason: "Managing premium or air freight to protect ship dates indicates reactive expediting."
+      - anchor_any:
+          - '(?i)\b(?:broker\s+buys?|spot\s+buys?|spot\s+market|alternate\s+sourcing|rescue\s+orders?|last[- ]minute\s+purchasing)\b'
+        context_any:
+          - '(?i)\b(?:shortage|lead[- ]time|supplier|production|parts?|components?|semiconductor)\b'
+        confidence: 0.80
+        reason: "Spot or broker buys point to reactive emergency procurement."
+    negative_exclusions: []
+
+  - id: confirmed_dates_differ_from_requested_dates
+    name: Confirmed dates differ from requested dates
+    strength: High
+    stockly_modules:
+      - Supplier Risk Monitoring
+      - ERP Write-Back & Optimization
+    buyer_personas:
+      - Procurement Manager
+      - Supply Planner
+      - Materials Manager
+    outreach_template: >-
+      Saw your buyers track mismatches between requested PO dates and supplier-confirmed dates
+      ("{quote_excerpt}"). Stockly tracks real supplier promise-date drift and automatically
+      adjusts downstream replenishment schedules.
+    direct_patterns:
+      - '(?i)\b(?:confirmed|acknowledged|promised)\s+(?:[a-z]+\s+){0,3}(?:dates?|deliveries?)\b.{0,60}\b(?:differ|mismatch|slip|deviat|against|vs\.?|versus)\b.{0,50}\b(?:requested|need[- ]by|required|erp)\b'
+      - '(?i)\b(?:requested|need[- ]by)\s+(?:[a-z]+\s+){0,2}dates?\b.{0,60}\b(?:confirmed|promised|acknowledged)\s+(?:[a-z]+\s+){0,2}dates?\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:po\s+acknowledg(?:e)?ments?|order\s+confirmations?|promise\s+dates?|delivery\s+commitments?|need[- ]by\s+dates?)\b'
+        context_any:
+          - '(?i)\b(?:update\s+erp|reconcile|discrepanc|variance|mismatch|slippage|track|follow[- ]up|otif)\b'
+        confidence: 0.79
+        reason: "Reconciling supplier PO acknowledgements and promise dates against ERP need-by dates."
+    negative_exclusions: []
+
+  - id: frequent_production_schedule_revisions
+    name: Frequent production schedule revisions
+    strength: High
+    stockly_modules:
+      - Conversational Digital Twin
+      - AI Control Tower
+    buyer_personas:
+      - Master Scheduler
+      - Production Control Manager
+      - Plant Manager
+    outreach_template: >-
+      Noticed production schedules shift frequently due to supply and demand changes
+      ("{quote_excerpt}"). Stockly's Conversational Digital Twin lets schedulers simulate schedule
+      changes against real component constraints instantly.
+    direct_patterns:
+      - '(?i)\b(?:frequent|daily|constant|continual|ongoing)\s+(?:production\s+)?schedule\s+(?:revisions?|changes?|re-?plans?|reshuffling|adjustments?)\b'
+      - '(?i)\b(?:re-?schedule|re-?sequence|re-?prioritize)\s+(?:production|builds?|work\s+orders?)\b.{0,60}\b(?:daily|constantly|frequently|material|shortage)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:schedule\s+(?:stability|adherence|attainment|volatility|churn)|mps\s+(?:changes?|revisions?)|build\s+plan\s+changes?|re-?sequence\s+work\s+orders?)\b'
+        context_any:
+          - '(?i)\b(?:material|constraint|capacity|shortage|demand|production|manufacturing|plant)\b'
+        confidence: 0.81
+        reason: "Low schedule adherence or frequent MPS/work-order resequencing signals volatile supply constraints."
+    negative_exclusions: []
+
+  - id: increasing_product_variety
+    name: Increasing product variety
+    strength: High
+    stockly_modules:
+      - Demand Analysis & Forecasting
+      - ERP Write-Back & Optimization
+    buyer_personas:
+      - VP Supply Chain
+      - Director of Supply Chain Planning
+      - Operations Director
+    outreach_template: >-
+      Saw your SKU count and product mix complexity are growing rapidly ("{quote_excerpt}").
+      Stockly automates per-SKU demand and buffer modeling so planners don't drown in spreadsheet
+      complexity as SKUs multiply.
+    direct_patterns:
+      - '(?i)\b(?:increasing|growing|expanding)\s+(?:product\s+)?(?:variety|complexity|sku\s+count|skus?|configurations?|product\s+lines?)\b'
+      - '(?i)\bhigh[- ]mix\b.{0,50}\b(?:low[- ]volume|manufacturing|production|sku|complexity)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:sku\s+(?:proliferation|growth|complexity|expansion)|thousands\s+of\s+skus?|multi-?variant|configure-?to-order|cto|engineer-?to-order|eto|new\s+product\s+introduction|npi\s+ramp)\b'
+        context_any:
+          - '(?i)\b(?:inventory|planning|forecast|bom|supply chain|replenish|material|components?)\b'
+        confidence: 0.79
+        reason: "SKU proliferation, high-mix builds, or rapid NPI expansion increases planning dimensionality."
+    negative_exclusions: []
+
+  - id: difficulty_hiring_experienced_planners
+    name: Difficulty hiring experienced planners
+    strength: Medium-high
+    stockly_modules:
+      - AI Control Tower
+      - Demand Analysis & Forecasting
+    buyer_personas:
+      - VP Supply Chain
+      - Director of Operations
+      - Plant Manager
+    outreach_template: >-
+      Noticed multiple open planning roles / extended planner hiring ("{quote_excerpt}").
+      Stockly multiplies the throughput of lean planning teams by automating daily MRP exception
+      triage and replenishment sizing.
+    direct_patterns:
+      - '(?i)\b(?:shortage|scarcity|difficulty\s+hiring|hard\s+to\s+find)\s+(?:of\s+)?(?:experienced\s+)?(?:material|supply|demand|production)\s+planners?\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:reposted|open\s+for\s+(?:90|60)\+?\s*days|multiple\s+(?:material|supply|production)\s+planner\s+roles|lean\s+planning\s+team|wear\s+many\s+hats)\b'
+        context_any:
+          - '(?i)\b(?:planner|scheduler|buyer|supply chain|manufacturing)\b'
+        confidence: 0.78
+        reason: "Signals strained planning capacity or prolonged difficulty staffing planning roles."
+    # Cross-posting pattern rules evaluated by IndirectDetector across all docs for a company
+    cross_posting_rule:
+      min_planner_roles: 2
+      min_age_days: 60
+      planner_title_regex: '(?i)\b(?:material|supply|demand|production|inventory)\s+(?:planner|scheduler|specialist)\b|\bmaster\s+scheduler\b'
+    negative_exclusions: []
+
+  - id: knowledge_concentrated_in_few_employees
+    name: Knowledge concentrated in a few employees
+    strength: Medium-high
+    stockly_modules:
+      - ERP Write-Back & Optimization
+      - Demand Analysis & Forecasting
+    buyer_personas:
+      - VP Supply Chain
+      - Plant Manager
+      - COO / VP Operations
+    outreach_template: >-
+      Saw you're working to document tribal planning rules currently held by senior staff
+      ("{quote_excerpt}"). Stockly turns institutional planning logic into auditable, explainable
+      ERP rules.
+    direct_patterns:
+      - '(?i)\b(?:tribal\s+knowledge|institutional\s+knowledge|key[- ]person\s+(?:risk|dependency)|knowledge\s+concentrated|single\s+point\s+of\s+failure)\b.{0,80}\b(?:planning|inventory|procurement|supply|erp|mrp|scheduler|buyer)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:tribal\s+(?:knowledge|planning\s+rules?)|spreadsheet[- ]driven|personal\s+spreadsheets?|legacy\s+spreadsheets?|undocumented\s+processes?|standardize\s+planning\s+processes?|retiring\s+(?:planners?|workforce)|succession)\b'
+        context_any:
+          - '(?i)\b(?:planning|inventory|supply chain|procurement|mrp|erp|manufacturing|plant)\b'
+        confidence: 0.77
+        reason: "Reliance on undocumented tribal rules or personal spreadsheets creates planning fragility."
+    negative_exclusions: []
+
+  - id: erp_modernization
+    name: ERP modernization
+    strength: Conditional
+    stockly_modules:
+      - ERP Write-Back & Optimization
+      - AI Control Tower
+    buyer_personas:
+      - CIO / VP IT
+      - VP Supply Chain
+      - ERP Program Manager
+    outreach_template: >-
+      Noticed your ERP modernization / rollout ("{quote_excerpt}"). Stockly layers directly onto
+      SAP, Oracle, NetSuite, Epicor, Infor, or QAD so planners get AI replenishment without waiting
+      for custom ERP modules.
+    direct_patterns:
+      - '(?i)\b(?:erp|sap|s/4hana|oracle|netsuite|epicor|infor|qad|microsoft dynamics|acumatica)\s+(?:modernization|migration|upgrade|implementation|rollout|transformation|go-?live)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:migrating\s+(?:to|from)|replacing\s+legacy|system\s+cutover|erp\s+integration|mrp\s+module\s+rollout)\b'
+        context_any:
+          - '(?i)\b(?:sap|oracle|netsuite|epicor|infor|qad|dynamics|acumatica|erp|mrp|inventory|supply chain)\b'
+        confidence: 0.76
+        reason: "ERP migration or cutover creates an immediate window for modern inventory planning layers."
+    negative_exclusions: []
+
+  - id: corporate_ai_initiative
+    name: Corporate AI initiative
+    strength: Low
+    stockly_modules:
+      - Conversational Digital Twin
+      - AI Control Tower
+    buyer_personas:
+      - VP Operations
+      - VP Supply Chain
+      - Head of Digital Transformation
+    outreach_template: >-
+      Saw your push to apply practical AI across operations ("{quote_excerpt}"). Stockly delivers
+      immediate ROI by embedding explainable AI agents directly into daily MRP inventory decisions.
+    direct_patterns:
+      - '(?i)\b(?:ai|artificial intelligence|machine learning|generative ai|agentic ai)\s+(?:initiative|transformation|roadmap|strategy|adoption|center of excellence)\b'
+    indirect_frames:
+      - anchor_any:
+          - '(?i)\b(?:ai[- ]powered|ai[- ]driven|predictive\s+analytics|digital\s+twin|autonomous\s+planning|automation\s+roadmap)\b'
+        context_any:
+          - '(?i)\b(?:supply chain|inventory|manufacturing|operations|planning|procurement)\b'
+        confidence: 0.70
+        reason: "Strategic AI or digital-twin interest in supply chain operations."
+    negative_exclusions: []

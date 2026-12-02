@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node & Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Local caches & agent work area
+.cache/
+.agent-local/
+.env
+*.local
+
+# Runtime SQLite & transient logs (sample exports & eval data stay tracked)
+data/radar.db*
+data/cache/

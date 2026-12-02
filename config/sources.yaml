@@ -1,0 +1,328 @@
+# Public Source Registry for Signal Radar
+# Add a new company board or query here without modifying connector code.
+
+version: "1.0"
+
+greenhouse_boards:
+  - {
+      slug: "rocketlab",
+      name: "Rocket Lab",
+      domain: "rocketlabusa.com",
+      naics: "336414",
+      employees: 1800,
+      location: "Long Beach, CA",
+    }
+  - {
+      slug: "rebuildmanufacturing",
+      name: "Re:Build Manufacturing",
+      domain: "rebuildmanufacturing.com",
+      naics: "332710",
+      employees: 900,
+      location: "Framingham, MA",
+    }
+  - {
+      slug: "redwoodmaterials",
+      name: "Redwood Materials",
+      domain: "redwoodmaterials.com",
+      naics: "335910",
+      employees: 1200,
+      location: "Carson City, NV",
+    }
+  - {
+      slug: "silananotechnologies",
+      name: "Sila Nanotechnologies",
+      domain: "silanano.com",
+      naics: "335910",
+      employees: 550,
+      location: "Alameda, CA",
+    }
+  - {
+      slug: "ursamajor",
+      name: "Ursa Major",
+      domain: "ursamajor.com",
+      naics: "336415",
+      employees: 350,
+      location: "Berthoud, CO",
+    }
+  - {
+      slug: "formlabs",
+      name: "Formlabs",
+      domain: "formlabs.com",
+      naics: "333249",
+      employees: 800,
+      location: "Somerville, MA",
+    }
+  - {
+      slug: "pathrobotics",
+      name: "Path Robotics",
+      domain: "path-robotics.com",
+      naics: "333999",
+      employees: 250,
+      location: "Columbus, OH",
+    }
+  - {
+      slug: "epirus",
+      name: "Epirus",
+      domain: "epirusinc.com",
+      naics: "334511",
+      employees: 300,
+      location: "Torrance, CA",
+    }
+  - {
+      slug: "fervoenergy",
+      name: "Fervo Energy",
+      domain: "fervoenergy.com",
+      naics: "333611",
+      employees: 250,
+      location: "Houston, TX",
+    }
+  - {
+      slug: "figureai",
+      name: "Figure",
+      domain: "figure.ai",
+      naics: "333999",
+      employees: 350,
+      location: "San Jose, CA",
+    }
+  - {
+      slug: "agilityrobotics",
+      name: "Agility Robotics",
+      domain: "agilityrobotics.com",
+      naics: "333999",
+      employees: 300,
+      location: "Corvallis, OR",
+    }
+  - {
+      slug: "astranis",
+      name: "Astranis",
+      domain: "astranis.com",
+      naics: "334220",
+      employees: 500,
+      location: "San Francisco, CA",
+    }
+  - {
+      slug: "divergent",
+      name: "Divergent",
+      domain: "divergent3d.com",
+      naics: "336390",
+      employees: 400,
+      location: "Torrance, CA",
+    }
+  - {
+      slug: "vast",
+      name: "Vast",
+      domain: "vastspace.com",
+      naics: "336414",
+      employees: 600,
+      location: "Long Beach, CA",
+    }
+  - {
+      slug: "neuralink",
+      name: "Neuralink",
+      domain: "neuralink.com",
+      naics: "339112",
+      employees: 700,
+      location: "Fremont, CA",
+    }
+  - {
+      slug: "lucidmotors",
+      name: "Lucid Motors",
+      domain: "lucidmotors.com",
+      naics: "336110",
+      employees: 4800,
+      location: "Newark, CA",
+    }
+  - {
+      slug: "locusrobotics",
+      name: "Locus Robotics",
+      domain: "locusrobotics.com",
+      naics: "333922",
+      employees: 650,
+      location: "Wilmington, MA",
+    }
+  - {
+      slug: "solidpower",
+      name: "Solid Power",
+      domain: "solidpowerbattery.com",
+      naics: "335910",
+      employees: 280,
+      location: "Louisville, CO",
+    }
+  - {
+      slug: "altentechnologyusa",
+      name: "ALTEN Technology USA",
+      domain: "alten.com",
+      naics: "541330",
+      employees: 1200,
+      location: "Troy, MI",
+    }
+
+lever_boards:
+  - {
+      slug: "brightmachines",
+      name: "Bright Machines",
+      domain: "brightmachines.com",
+      naics: "333249",
+      employees: 280,
+      location: "San Francisco, CA",
+    }
+  - {
+      slug: "lumafield",
+      name: "Lumafield",
+      domain: "lumafield.com",
+      naics: "334516",
+      employees: 180,
+      location: "Cambridge, MA",
+    }
+  - {
+      slug: "dexterity",
+      name: "Dexterity",
+      domain: "dexterity.ai",
+      naics: "333999",
+      employees: 250,
+      location: "Redwood City, CA",
+    }
+  - {
+      slug: "zoox",
+      name: "Zoox",
+      domain: "zoox.com",
+      naics: "336110",
+      employees: 2500,
+      location: "Foster City, CA",
+    }
+  - {
+      slug: "sila",
+      name: "Sila Nanotechnologies",
+      domain: "silanano.com",
+      naics: "335910",
+      employees: 550,
+      location: "Moses Lake, WA",
+    }
+
+ashby_boards:
+  - {
+      slug: "hadrian-automation",
+      name: "Hadrian",
+      domain: "hadrian.co",
+      naics: "332710",
+      employees: 350,
+      location: "Torrance, CA",
+    }
+  - {
+      slug: "apex-technology-inc",
+      name: "Apex",
+      domain: "apexspace.com",
+      naics: "336414",
+      employees: 250,
+      location: "Los Angeles, CA",
+    }
+  - {
+      slug: "saronic",
+      name: "Saronic",
+      domain: "saronic.com",
+      naics: "336611",
+      employees: 500,
+      location: "Austin, TX",
+    }
+  - {
+      slug: "machina-labs",
+      name: "Machina Labs",
+      domain: "machinalabs.ai",
+      naics: "332119",
+      employees: 120,
+      location: "Chatsworth, CA",
+    }
+  - {
+      slug: "heron-power",
+      name: "Heron Power",
+      domain: "heronpower.com",
+      naics: "335311",
+      employees: 110,
+      location: "Scotts Valley, CA",
+    }
+  - {
+      slug: "lumilens",
+      name: "Lumilens",
+      domain: "lumilens.com",
+      naics: "334413",
+      employees: 160,
+      location: "San Jose, CA",
+    }
+  - {
+      slug: "scout-ai",
+      name: "Scout AI",
+      domain: "scout.ai",
+      naics: "336411",
+      employees: 90,
+      location: "Sunnyvale, CA",
+    }
+  - {
+      slug: "bedrock-robotics",
+      name: "Bedrock Robotics",
+      domain: "bedrockrobotics.com",
+      naics: "333120",
+      employees: 140,
+      location: "San Francisco, CA",
+    }
+  - {
+      slug: "crusoe",
+      name: "Crusoe",
+      domain: "crusoe.ai",
+      naics: "335311",
+      employees: 900,
+      location: "Denver, CO",
+    }
+
+smartrecruiters_boards:
+  - {
+      slug: "Intuitive",
+      name: "Intuitive Surgical",
+      domain: "intuitive.com",
+      naics: "339112",
+      employees: 4800,
+      location: "Sunnyvale, CA",
+    }
+  - {
+      slug: "LGCGroup",
+      name: "LGC Group",
+      domain: "lgcgroup.com",
+      naics: "325414",
+      employees: 3500,
+      location: "Milford, MA",
+    }
+  - {
+      slug: "WesternDigital",
+      name: "Western Digital",
+      domain: "westerndigital.com",
+      naics: "334112",
+      employees: 4900,
+      location: "San Jose, CA",
+    }
+  - {
+      slug: "TPIStaffingInc",
+      name: "TPI Staffing Inc.",
+      domain: "tpistaffing.com",
+      naics: "561320",
+      employees: 250,
+      location: "Tempe, AZ",
+    }
+
+sec_edgar:
+  queries:
+    - '"material shortages" AND ("manufacturing" OR "production")'
+    - '"excess inventory" AND ("shortages" OR "working capital")'
+    - '"inventory reduction" AND "working capital"'
+    - '"supplier delays" AND ("production" OR "inventory")'
+    - '("Rocket Lab" OR "Intuitive Surgical" OR "Lucid Group" OR "Western Digital" OR "Astronics" OR "Symbotic") AND ("inventory" OR "shortage" OR "supply")'
+  forms: "10-K,10-Q"
+  lookback_days: 365
+  max_filings_per_query: 12
+
+google_news:
+  queries:
+    - '"Rocket Lab" OR "Intuitive Surgical" OR "Lucid" OR "Formlabs" ("supply chain" OR "inventory" OR "shortage" OR "manufacturing") when:365d'
+    - '"manufacturing" ("material shortage" OR "supply shortage" OR "parts shortage") when:180d'
+    - '"manufacturing" ("inventory reduction" OR "excess inventory" OR "working capital") when:180d'
+    - '"manufacturing" ("kanban" OR "PFEP" OR "ERP upgrade") when:180d'
+    - '"aerospace" OR "automotive" ("supplier delays" OR "expediting" OR "safety stock") when:180d'
+  max_items_per_query: 20
