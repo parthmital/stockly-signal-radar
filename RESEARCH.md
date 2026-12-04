@@ -1,7 +1,7 @@
 # Research
 
 Purpose: dated evidence behind technology and design decisions. Read when: choosing or revisiting a library, service, model, dataset, or approach.
-Last verified: 2026-12-03.
+Last verified: 2026-12-04.
 
 ## Stockly Product Modules and Buying Context (2026-12-03)
 
@@ -26,29 +26,43 @@ Last verified: 2026-12-03.
 - Google News RSS (`news.google.com/rss/search`) provides keyless RSS feeds up to 100 items per query.
   **Decision:** Adopt all six public connectors behind a shared disk-caching `FetchContext` in `backend/app/connectors/base.py`. Alternative: paid job aggregators (SerpAPI, Adzuna), kept optional via environment variables to avoid mandatory credentials.
   **Sources:**
-- Live HTTP endpoint probes recorded in `.agent-local/scripts/probe_sources.py` and `probe_more_sources.py` on 2026-12-03.
+- Live HTTP endpoint probes recorded in `.agent-local/scripts/probe_sources.py` on 2026-12-03.
 
-## Hybrid Signal Detection Architecture (2026-12-03)
+## Hybrid Signal Detection and Gemini Header Auth (2026-12-04)
 
-**Brief:** Balance precision, cost per 100 documents, and zero-key local reproducibility for direct vs indirect signal detection.
-**Scope:** Evaluated LLM API options (OpenAI, Gemini, Anthropic, Ollama) alongside deterministic contextual semantic frames on 2026-12-03.
+**Brief:** Balance precision, cost per 100 documents, zero-key local reproducibility, and credential-safe LLM REST calls.
+**Scope:** Evaluated LLM API options on 2026-12-03 and verified Google Gemini REST authentication docs on 2026-12-04.
 **Findings:**
 
-- No external LLM API key is required to run the full pipeline when a contextual anchor-plus-context sentence frame detector acts as the zero-cost fallback, while pluggable LLM adapters (`openai`, `gemini`, `anthropic`, `ollama`) upgrade indirect recall when credentials are provided.
-- Both paths enforce strict word-for-word substring verification (`backend/app/detection/quote_verifier.py`) so ungrounded LLM quotes are always dropped.
-  **Decision:** Build a two-stage hybrid detector (fast regex pass for direct mentions, pluggable LLM or semantic-frame classifier for indirect mentions, plus cross-posting planner pattern analysis).
+- No external LLM API key is required when contextual anchor-plus-context sentence frames act as the zero-cost fallback, while pluggable LLM adapters (`openai`, `gemini`, `anthropic`, `ollama`) upgrade indirect recall when credentials are provided.
+- Google Gemini REST API docs recommend passing the API key in the `x-goog-api-key` HTTP header rather than `?key=...` query strings so credentials never leak into URLs, exception messages, or server logs.
+  **Decision:** Keep the two-stage hybrid detector with strict verbatim quote verification (`backend/app/detection/quote_verifier.py`) and authenticate Gemini calls via `x-goog-api-key`.
   **Sources:**
+- Google Gemini REST API `generateContent` documentation (checked 2026-12-04).
 - Benchmark results on 44 hand-labeled documents in `data/eval/evaluation_report.json`.
 
-## Frontend UI Stack and References (2026-12-03)
+## Architecture Boundary, Clone, and XML Security Tooling (2026-12-04)
 
-**Brief:** Select accessible React primitives and layout patterns for a high-density GTM workbench supporting light and dark themes.
-**Scope:** Reviewed Linear, Common Room, Clay, and Stripe Dashboard UX patterns plus Modern Web Guidance guides (`responsive-table`, `dark-mode`, `dark-mode-toggle`, `accessibility`, `color`) on 2026-12-03.
+**Brief:** Enforce module dependency boundaries, zero duplication, and safe XML parsing inside `npm test` and CI without heavy multi-job sprawl.
+**Scope:** Researched `import-linter`, `eslint-plugin-boundaries`, `jscpd`, `defusedxml`, and OWASP Top 10:2025 categories on 2026-12-04.
 **Findings:**
 
-- Linear demonstrates `tabular-nums` alignment, hairline separation, and compact row density.
-- Common Room demonstrates the master-detail Account 360 layout pairing a prioritized account list with a verbatim evidence feed and next-action hand-off.
-- Radix UI (`@radix-ui/react-select`, `@radix-ui/react-dialog`) gives full keyboard, ARIA, and focus-trap semantics without native `<select>` or `alert()` browser inconsistencies.
-  **Decision:** Adopt React 19, Vite 6, TypeScript, Radix UI primitives, Lucide icons, and CSS `light-dark()` with `prefers-color-scheme` fallbacks.
+- `import-linter 2.17` configures layer and forbidden contracts directly in `pyproject.toml`, `eslint-plugin-boundaries` enforces UI layering in ESLint flat config, and `jscpd 5.4.3` checks cross-language token clones in ~35 ms.
+- `defusedxml 0.7.1` blocks XML entity expansion bombs that stdlib `xml.etree.ElementTree` accepts.
+- OWASP Top 10:2025 maps SSRF under `A01:2025 Broken Access Control` and adds `A03:2025 Software Supply Chain Failures` and `A10:2025 Mishandling of Exceptional Conditions`.
+  **Decision:** Adopt `defusedxml`, `import-linter`, `pip-audit`, `eslint-plugin-boundaries`, `jscpd`, and `ruff` `S` rules inside `scripts/run_checks.mjs` and `.github/workflows/ci.yml`.
   **Sources:**
-- Modern Web Guidance CLI guides retrieved 2026-12-03.
+- PyPI package indices, `import-linter` docs, `eslint-plugin-boundaries` v6 migration docs, and OWASP Top 10:2025 summaries (checked 2026-12-04).
+
+## Frontend UI Stack and References (2026-12-04)
+
+**Brief:** Select accessible React primitives and layout patterns for a high-density GTM workbench supporting light and dark themes.
+**Scope:** Reviewed Linear, Common Room, Clay, and Stripe Dashboard UX patterns plus Modern Web Guidance guides (`responsive-table`, `dialog`, `dark-mode-toggle`, `accessibility`, `color`) on 2026-12-03 and 2026-12-04.
+**Findings:**
+
+- Linear and Stripe show hairline-divided summary strips and strict neutral chrome where only the primary CTA and active selection carry accent colour.
+- Common Room and Clay show Account 360 evidence feeds paired with compact tabular account ranking.
+- Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-select`, `@radix-ui/react-tabs`, `@radix-ui/react-tooltip`) provides keyboard navigation, focus containment, and ARIA states across custom controls.
+  **Decision:** Adopt React 19, Vite 6, TypeScript, Radix UI primitives, Lucide icons, and CSS `light-dark()` with `prefers-color-scheme` and `forced-colors` support.
+  **Sources:**
+- Modern Web Guidance CLI guides retrieved 2026-12-03 and 2026-12-04.

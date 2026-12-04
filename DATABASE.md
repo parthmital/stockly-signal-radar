@@ -1,14 +1,14 @@
 # Database
 
 Purpose: what data is stored and which rules hold. Read when: changing schema, queries, caching, or data lifecycle.
-Last verified: 2026-12-03.
+Last verified: 2026-12-04.
 
 ## Stores
 
 | Store                 | Engine                                      | Contents                                     | Configuration                                |
 | --------------------- | ------------------------------------------- | -------------------------------------------- | -------------------------------------------- |
 | Primary state store   | SQLite 3 (`data/radar.db`)                  | Scan run logs and ranked company snapshots   | `RADAR_DB_PATH` in `backend/app/config.py`   |
-| Raw document cache    | File JSON (`data/cache/<source>/`)          | Raw API payloads keyed by SHA-1 URL hash     | `RADAR_CACHE_DIR` in `backend/app/config.py` |
+| Raw document cache    | File JSON (`data/cache/<source>/`)          | Raw API payloads keyed by SHA-256 URL hash   | `RADAR_CACHE_DIR` in `backend/app/config.py` |
 | Benchmark and exports | Tracked JSON/CSV (`data/eval/`, `exports/`) | Hand-labeled eval set and sample scan output | Committed in repository                      |
 
 ## Entities
