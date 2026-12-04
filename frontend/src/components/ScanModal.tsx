@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Loader2, Search, X } from "lucide-react";
+import * as Tabs from "@radix-ui/react-tabs";
+import { Check, Loader2, Search, X } from "lucide-react";
 
 const ALL_SOURCES = [
-	{ id: "greenhouse", label: "Greenhouse boards" },
-	{ id: "lever", label: "Lever boards" },
-	{ id: "ashby", label: "Ashby boards" },
+	{ id: "greenhouse", label: "Greenhouse Boards" },
+	{ id: "lever", label: "Lever Boards" },
+	{ id: "ashby", label: "Ashby Boards" },
 	{ id: "smartrecruiters", label: "SmartRecruiters" },
 	{ id: "sec_edgar", label: "SEC EDGAR (10-K/10-Q)" },
 	{ id: "google_news", label: "Google News RSS" },
@@ -56,7 +57,7 @@ export function ScanModal({
 
 		if (mode === "lookup") {
 			if (!companyTarget.trim()) {
-				setFormError("Enter a company domain or name to look up.");
+				setFormError("Enter a Company Domain or Name to Look Up.");
 				return;
 			}
 			await onLookupCompany({
@@ -67,7 +68,7 @@ export function ScanModal({
 		}
 
 		if (selectedSources.length === 0) {
-			setFormError("Select at least one public source.");
+			setFormError("Select at Least One Public Source.");
 			return;
 		}
 		await onRunFullScan({
@@ -88,66 +89,48 @@ export function ScanModal({
 					>
 						<div className="dialog-header">
 							<Dialog.Title className="dialog-title">
-								Run Signal Radar scan
+								Run Signal Radar Scan
 							</Dialog.Title>
 							<Dialog.Close asChild>
 								<button
 									type="button"
-									className="btn-ghost"
-									aria-label="Close scan dialog"
+									className="btn-ghost btn-icon"
+									aria-label="Close Scan Dialog"
 								>
 									<X size={18} aria-hidden="true" />
 								</button>
 							</Dialog.Close>
 						</div>
 
-						<p
-							id="scan-dialog-desc"
-							className="metric-sub"
-							style={{ marginBottom: "12px" }}
-						>
-							Fetch public job postings, SEC filings, and news to detect
-							verified Stockly buying signals.
+						<p id="scan-dialog-desc" className="dialog-desc">
+							Fetch Public Job Postings, SEC Filings, and News to Detect
+							Verified Stockly Buying Signals.
 						</p>
 
-						<div
-							className="nav-tabs"
-							role="tablist"
-							aria-label="Scan mode"
-							style={{ marginBottom: "14px" }}
+						<Tabs.Root
+							value={mode}
+							onValueChange={(val) => {
+								setFormError("");
+								setMode(val as "scan" | "lookup");
+							}}
 						>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={mode === "scan"}
-								className="nav-tab"
-								style={{ flex: 1, justifyContent: "center" }}
-								onClick={() => setMode("scan")}
+							<Tabs.List
+								className="nav-tabs dialog-tabs"
+								aria-label="Scan Mode"
 							>
-								Broad ICP scan
-							</button>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={mode === "lookup"}
-								className="nav-tab"
-								style={{ flex: 1, justifyContent: "center" }}
-								onClick={() => setMode("lookup")}
-							>
-								Single-company lookup
-							</button>
-						</div>
+								<Tabs.Trigger value="scan" className="nav-tab">
+									Broad ICP Scan
+								</Tabs.Trigger>
+								<Tabs.Trigger value="lookup" className="nav-tab">
+									Single-Company Lookup
+								</Tabs.Trigger>
+							</Tabs.List>
 
-						<form
-							noValidate
-							onSubmit={handleSubmit}
-							style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-						>
-							{mode === "scan" ? (
-								<>
+							<form noValidate onSubmit={handleSubmit} className="dialog-form">
+								<Tabs.Content value="scan" className="dialog-form view-stage">
 									<div className="field-group">
 										<label className="field-label" htmlFor="scan-query">
-											Optional keyword filter
+											Keyword Filter (Optional)
 										</label>
 										<input
 											id="scan-query"
@@ -155,12 +138,12 @@ export function ScanModal({
 											type="text"
 											value={query}
 											onChange={(e) => setQuery(e.target.value)}
-											placeholder="Leave blank to scan all planning and manufacturing signals"
+											placeholder="Leave Blank to Scan All Planning Signals"
 										/>
 									</div>
 									<div className="field-group">
 										<label className="field-label" htmlFor="scan-region">
-											Target region
+											Target Region
 										</label>
 										<input
 											id="scan-region"
@@ -172,79 +155,99 @@ export function ScanModal({
 										/>
 									</div>
 									<div>
-										<span className="field-label">Sources</span>
+										<span className="field-label">Public Sources</span>
 										<div className="checkbox-grid">
-											{ALL_SOURCES.map((src) => (
-												<label key={src.id} className="custom-check">
-													<input
-														type="checkbox"
-														checked={selectedSources.includes(src.id)}
-														onChange={() => toggleSource(src.id)}
-													/>
-													<span>{src.label}</span>
-												</label>
-											))}
+											{ALL_SOURCES.map((src) => {
+												const isChecked = selectedSources.includes(src.id);
+												return (
+													<label key={src.id} className="custom-check">
+														<input
+															type="checkbox"
+															checked={isChecked}
+															onChange={() => toggleSource(src.id)}
+														/>
+														<span className="check-box" aria-hidden="true">
+															<Check
+																size={12}
+																strokeWidth={3}
+																className="check-glyph"
+															/>
+														</span>
+														<span>{src.label}</span>
+													</label>
+												);
+											})}
 										</div>
 									</div>
-								</>
-							) : (
-								<div className="field-group">
-									<label className="field-label" htmlFor="lookup-target">
-										Company domain or name
-									</label>
+								</Tabs.Content>
+
+								<Tabs.Content value="lookup" className="dialog-form view-stage">
+									<div className="field-group">
+										<label className="field-label" htmlFor="lookup-target">
+											Company Domain or Name
+										</label>
+										<input
+											id="lookup-target"
+											className="text-input"
+											type="text"
+											value={companyTarget}
+											onChange={(e) => setCompanyTarget(e.target.value)}
+											placeholder="rocketlabusa.com or Saronic"
+											aria-invalid={Boolean(formError) || undefined}
+											aria-describedby={
+												formError ? "scan-form-error" : undefined
+											}
+										/>
+									</div>
+								</Tabs.Content>
+
+								<label className="custom-check">
 									<input
-										id="lookup-target"
-										className="text-input"
-										type="text"
-										value={companyTarget}
-										onChange={(e) => setCompanyTarget(e.target.value)}
-										placeholder="rocketlabusa.com or Saronic"
+										type="checkbox"
+										checked={useCache}
+										onChange={(e) => setUseCache(e.target.checked)}
 									/>
-								</div>
-							)}
+									<span className="check-box" aria-hidden="true">
+										<Check size={12} strokeWidth={3} className="check-glyph" />
+									</span>
+									<span>
+										Reuse Cached Raw Documents for Reproducible Results
+									</span>
+								</label>
 
-							<label className="custom-check">
-								<input
-									type="checkbox"
-									checked={useCache}
-									onChange={(e) => setUseCache(e.target.checked)}
-								/>
-								<span>Reuse cached raw documents for reproducible results</span>
-							</label>
+								{formError && (
+									<div
+										id="scan-form-error"
+										className="error-banner"
+										role="alert"
+									>
+										<span>{formError}</span>
+									</div>
+								)}
 
-							{formError && (
-								<div className="error-banner" role="alert">
-									<span>{formError}</span>
-								</div>
-							)}
-
-							<div
-								style={{
-									display: "flex",
-									justifyContent: "flex-end",
-									gap: "8px",
-									marginTop: "4px",
-								}}
-							>
-								<Dialog.Close asChild>
-									<button type="button" className="btn-secondary">
-										Cancel
+								<div className="dialog-footer">
+									<Dialog.Close asChild>
+										<button type="button" className="btn-secondary">
+											Cancel
+										</button>
+									</Dialog.Close>
+									<button
+										type="submit"
+										className="btn-primary"
+										disabled={isRunning}
+									>
+										{isRunning ? (
+											<Loader2 size={15} className="spin" aria-hidden="true" />
+										) : (
+											<Search size={15} aria-hidden="true" />
+										)}
+										<span>
+											{isRunning ? "Scanning Sources…" : "Start Scan"}
+										</span>
 									</button>
-								</Dialog.Close>
-								<button
-									type="submit"
-									className="btn-primary"
-									disabled={isRunning}
-								>
-									{isRunning ? (
-										<Loader2 size={15} className="spin" aria-hidden="true" />
-									) : (
-										<Search size={15} aria-hidden="true" />
-									)}
-									<span>{isRunning ? "Scanning sources…" : "Start scan"}</span>
-								</button>
-							</div>
-						</form>
+								</div>
+							</form>
+						</Tabs.Root>
 					</Dialog.Content>
 				</Dialog.Overlay>
 			</Dialog.Portal>

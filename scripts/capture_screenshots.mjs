@@ -2,7 +2,7 @@
  * Captures viewport-only UI screenshots across widths and light/dark themes.
  *
  * Purpose: Verify responsive layout, hierarchy, and theme contrast and update docs/screenshots/.
- * Inputs: --url, --out, --widths (comma list), --themes (comma list), --full (optional for review).
+ * Inputs: --url, --out, --widths (comma list), --themes (comma list), --full (optional for review), --blur (optional for review).
  * Outputs: PNG screenshots named <screen>-<width>px-<theme>.png.
  * Run: node scripts/capture_screenshots.mjs --url http://localhost:5173 --out docs/screenshots
  */
@@ -10,6 +10,10 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
+
+process.env.PLAYWRIGHT_BROWSERS_PATH =
+	process.env.PLAYWRIGHT_BROWSERS_PATH ||
+	resolve(import.meta.dirname, "..", ".cache", "playwright");
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(
@@ -37,6 +41,7 @@ function parseArgs(argv) {
 		themes: ["light", "dark"],
 		screens: ["accounts", "logs", "evaluation"],
 		full: false,
+		blur: false,
 	};
 	for (let i = 2; i < argv.length; i += 1) {
 		const flag = argv[i];
@@ -47,6 +52,7 @@ function parseArgs(argv) {
 		else if (flag === "--themes") args.themes = argv[++i].split(",");
 		else if (flag === "--screens") args.screens = argv[++i].split(",");
 		else if (flag === "--full") args.full = true;
+		else if (flag === "--blur") args.blur = true;
 	}
 	return args;
 }
@@ -60,6 +66,13 @@ async function main() {
 	const consoleErrors = [];
 
 	try {
+		// Warm up Vite dev server so dependency pre-bundling finishes before captures.
+		const warmupCtx = await browser.newContext();
+		const warmupPage = await warmupCtx.newPage();
+		await warmupPage.goto(args.url, { waitUntil: "networkidle" });
+		await warmupPage.locator("h1.page-heading").waitFor({ state: "visible" });
+		await warmupCtx.close();
+
 		for (const theme of args.themes) {
 			for (const width of args.widths) {
 				const vp = VIEWPORTS[width] ?? { width, height: 900 };
@@ -86,12 +99,18 @@ async function main() {
 				}, theme);
 
 				await page.goto(args.url, { waitUntil: "networkidle" });
+				await page.locator("h1.page-heading").waitFor({ state: "visible" });
 				await page.evaluate(() => document.fonts.ready);
 				await page.waitForTimeout(350);
+				if (args.blur) {
+					await page.evaluate(() => {
+						document.body.style.filter = "blur(6px)";
+					});
+				}
 
 				const tabLabels = {
 					accounts: "Accounts",
-					logs: "Run logs",
+					logs: "Run Logs",
 					evaluation: "Evaluation",
 				};
 

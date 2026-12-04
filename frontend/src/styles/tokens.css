@@ -31,9 +31,9 @@
 	--text-primary-light: #10141c;
 	--text-primary-dark: #f1f4f9;
 	--text-secondary-light: #434d5e;
-	--text-secondary-dark: #aeb7c6;
+	--text-secondary-dark: #b8c1d1;
 	--text-muted-light: #596375;
-	--text-muted-dark: #8e98ab;
+	--text-muted-dark: #94a0b5;
 
 	--accent-light: #1d4ed8;
 	--accent-dark: #60a5fa;
@@ -42,15 +42,15 @@
 	--accent-fg-light: #ffffff;
 	--accent-fg-dark: #071327;
 
-	--tier-hot-bg-light: #fee2e2;
-	--tier-hot-bg-dark: #3b1219;
-	--tier-hot-fg-light: #991b1b;
-	--tier-hot-fg-dark: #fca5a5;
+	--tier-hot-bg-light: #ffedd5;
+	--tier-hot-bg-dark: #431407;
+	--tier-hot-fg-light: #9a3412;
+	--tier-hot-fg-dark: #fdba74;
 
-	--tier-warm-bg-light: #fef3c7;
-	--tier-warm-bg-dark: #332309;
-	--tier-warm-fg-light: #92400e;
-	--tier-warm-fg-dark: #fcd34d;
+	--tier-warm-bg-light: #ccfbf1;
+	--tier-warm-bg-dark: #0f2e2b;
+	--tier-warm-fg-light: #115e59;
+	--tier-warm-fg-dark: #5eead4;
 
 	--tier-watch-bg-light: #e2e8f0;
 	--tier-watch-bg-dark: #1e293b;

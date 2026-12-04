@@ -1,14 +1,15 @@
 import { useState } from "react";
 import {
+	ArrowUp,
 	Check,
 	ChevronDown,
-	ChevronUp,
 	Copy,
 	ExternalLink,
-	Flame,
 	Eye,
+	Flame,
 	Sparkles,
 } from "lucide-react";
+import { safeExternalUrl, toTitleCase } from "../api";
 import type { ScoredCompany, Tier } from "../types";
 
 interface CompanyInspectorProps {
@@ -32,9 +33,9 @@ export function TierBadge({ tier }: { tier: Tier }) {
 }
 
 const SOURCE_LABELS: Record<string, string> = {
-	job_posting: "Job posting",
-	sec_filing: "SEC filing",
-	news: "News article",
+	job_posting: "Job Posting",
+	sec_filing: "SEC Filing",
+	news: "News Article",
 };
 
 export function CompanyInspector({ company }: CompanyInspectorProps) {
@@ -43,11 +44,15 @@ export function CompanyInspector({ company }: CompanyInspectorProps) {
 
 	if (!company) {
 		return (
-			<section className="panel-card" aria-label="Account evidence">
+			<section
+				id="account-inspector"
+				className="panel-card inspector-panel"
+				aria-label="Selected Account Evidence"
+			>
 				<div className="empty-state">
 					<p>
-						Select an account from the table to inspect verbatim evidence and
-						outreach angles.
+						Select an Account From the Table to Inspect Verbatim Evidence and
+						Outreach Angles.
 					</p>
 				</div>
 			</section>
@@ -67,34 +72,37 @@ export function CompanyInspector({ company }: CompanyInspectorProps) {
 
 	return (
 		<section
-			className="panel-card"
+			id="account-inspector"
+			className="panel-card inspector-panel"
 			aria-label={`Evidence for ${company.company}`}
 		>
-			<div className="panel-header">
-				<h2 className="panel-title">Account drill-down</h2>
-				<TierBadge tier={company.tier} />
-			</div>
-
-			<div className="inspector-body">
+			<div key={company.company_id} className="inspector-body view-stage">
 				<div className="inspector-header">
 					<div>
-						<h3 className="inspector-company">{company.company}</h3>
+						<div className="inspector-title-row">
+							<h2 className="inspector-company">{company.company}</h2>
+							<TierBadge tier={company.tier} />
+						</div>
 						<p className="inspector-meta">
-							{company.domain || "Domain pending"} · {company.location} ·{" "}
-							{company.industry_label} · {company.employee_range} employees
+							{company.domain || "Domain Pending"}, {company.location},{" "}
+							{company.industry_label}, {company.employee_range} Employees
 						</p>
+						<a href="#ranked-accounts" className="mobile-jump-link">
+							<ArrowUp size={14} aria-hidden="true" />
+							<span>Back to Ranked Accounts</span>
+						</a>
 					</div>
 					<div className="score-pill">
 						<span className="score-number">{company.score.toFixed(2)}</span>
-						<span className="field-label">Radar score</span>
+						<span className="field-label">Radar Score</span>
 					</div>
 				</div>
 
 				<div className="handoff-box">
 					<div className="handoff-top">
-						<span className="section-heading">
-							Sales hand-off · Likely buyer: {company.likely_buyer_persona}
-						</span>
+						<h3 className="section-heading">
+							Outreach Angle for {company.likely_buyer_persona}
+						</h3>
 						<button
 							type="button"
 							className="btn-secondary"
@@ -105,15 +113,15 @@ export function CompanyInspector({ company }: CompanyInspectorProps) {
 							) : (
 								<Copy size={14} aria-hidden="true" />
 							)}
-							<span>{copied ? "Copied angle" : "Copy angle"}</span>
+							<span>{copied ? "Copied Angle" : "Copy Angle"}</span>
 						</button>
 					</div>
 					<p className="handoff-quote">{company.outreach_angle}</p>
 				</div>
 
 				<div>
-					<h4 className="section-heading">Matched Stockly modules</h4>
-					<div className="module-row" style={{ marginTop: "6px" }}>
+					<h3 className="inspector-sublabel">Matched Stockly Modules</h3>
+					<div className="module-row">
 						{company.matched_stockly_modules.map((mod) => (
 							<span key={mod} className="pill-tag">
 								{mod}
@@ -122,104 +130,114 @@ export function CompanyInspector({ company }: CompanyInspectorProps) {
 					</div>
 				</div>
 
-				<div className="breakdown-panel">
+				<div className="breakdown-section">
 					<button
 						type="button"
-						className="btn-ghost"
-						style={{
-							width: "100%",
-							justifyContent: "space-between",
-							padding: "4px 2px",
-							minHeight: "32px",
-						}}
+						className="breakdown-toggle"
 						aria-expanded={showBreakdown}
 						onClick={() => setShowBreakdown((prev) => !prev)}
 					>
-						<span className="section-heading">Score calculation</span>
-						{showBreakdown ? (
-							<ChevronUp size={15} aria-hidden="true" />
-						) : (
-							<ChevronDown size={15} aria-hidden="true" />
-						)}
+						<span>Score Calculation</span>
+						<ChevronDown
+							size={16}
+							className="breakdown-chevron"
+							data-open={showBreakdown}
+							aria-hidden="true"
+						/>
 					</button>
-					<p className="metric-sub">{company.score_breakdown.tier_rule_note}</p>
-					{showBreakdown && (
-						<div className="breakdown-grid">
-							<div>
-								<span className="field-label">Signal points</span>
-								<div className="num-cell">
-									{company.score_breakdown.signal_points_sum.toFixed(2)}
+					<p className="metric-sub">
+						{company.score_breakdown.tier_rule_note.replace(
+							" >= ",
+							" Meets Threshold ",
+						)}
+					</p>
+					<div className="breakdown-collapse" data-open={showBreakdown}>
+						<div className="breakdown-collapse-inner">
+							<div className="breakdown-grid">
+								<div>
+									<span className="field-label">Signal Points</span>
+									<div className="num-cell">
+										{company.score_breakdown.signal_points_sum.toFixed(2)}
+									</div>
 								</div>
-							</div>
-							<div>
-								<span className="field-label">Source multiplier</span>
-								<div className="num-cell">
-									{company.score_breakdown.source_diversity_multiplier.toFixed(
-										2,
-									)}
-									×
+								<div>
+									<span className="field-label">Source Multiplier</span>
+									<div className="num-cell">
+										{company.score_breakdown.source_diversity_multiplier.toFixed(
+											2,
+										)}
+										×
+									</div>
 								</div>
-							</div>
-							<div>
-								<span className="field-label">Corroboration</span>
-								<div className="num-cell">
-									+{company.score_breakdown.corroboration_bonus.toFixed(2)}
+								<div>
+									<span className="field-label">Corroboration</span>
+									<div className="num-cell">
+										+{company.score_breakdown.corroboration_bonus.toFixed(2)}
+									</div>
 								</div>
 							</div>
 						</div>
-					)}
+					</div>
 				</div>
 
 				<div>
-					<h4 className="section-heading" style={{ marginBottom: "8px" }}>
-						Verified evidence ({company.matches.length})
-					</h4>
+					<h3 className="evidence-heading">
+						Verified Evidence ({company.matches.length})
+					</h3>
 					<ul className="evidence-list">
-						{company.matches.map((match) => (
-							<li key={match.match_id} className="evidence-item">
-								<div className="evidence-top">
-									<h5 className="evidence-title">{match.signal_name}</h5>
-									<div
-										style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}
-									>
-										<span className="pill-tag">{match.strength}</span>
-										<span
-											className={
-												match.match_type === "direct"
-													? "pill-tag pill-direct"
-													: "pill-tag"
-											}
-										>
-											{match.match_type === "direct" ? "Direct" : "Indirect"}
-										</span>
-										<span className="pill-tag num-cell">
-											{Math.round(match.confidence * 100)}%
-										</span>
+						{company.matches.map((match) => {
+							const safeUrl = safeExternalUrl(match.source_url);
+							return (
+								<li key={match.match_id} className="evidence-item">
+									<div className="evidence-top">
+										<h4 className="evidence-title">
+											{toTitleCase(match.signal_name)}
+										</h4>
+										<div className="evidence-pills">
+											<span className="pill-tag">
+												{toTitleCase(match.strength)}
+											</span>
+											<span
+												className={
+													match.match_type === "direct"
+														? "pill-tag pill-direct"
+														: "pill-tag"
+												}
+											>
+												{match.match_type === "direct" ? "Direct" : "Indirect"}
+											</span>
+											<span className="pill-tag num-cell">
+												{Math.round(match.confidence * 100)}%
+											</span>
+										</div>
 									</div>
-								</div>
-								<blockquote className="quote-block">
-									“{match.evidence_quote}”
-								</blockquote>
-								<p className="metric-sub" style={{ marginBottom: "8px" }}>
-									{match.reason}
-								</p>
-								<div className="evidence-footer">
-									<span>
-										{SOURCE_LABELS[match.source_type] ?? match.source_type} (
-										{match.source_name}) · {match.published_at || "Recent"}
-									</span>
-									<a
-										className="source-link"
-										href={match.source_url}
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										<span>Open source</span>
-										<ExternalLink size={12} aria-hidden="true" />
-									</a>
-								</div>
-							</li>
-						))}
+									<blockquote className="quote-block">
+										“{match.evidence_quote}”
+									</blockquote>
+									<p className="evidence-reason">{match.reason}</p>
+									<div className="evidence-footer">
+										<span>
+											{SOURCE_LABELS[match.source_type] ?? match.source_type} (
+											{toTitleCase(match.source_name.replace(/_/g, " "))}) ·{" "}
+											{match.published_at || "Recent"}
+										</span>
+										{safeUrl ? (
+											<a
+												className="source-link"
+												href={safeUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<span>Open Source</span>
+												<ExternalLink size={13} aria-hidden="true" />
+											</a>
+										) : (
+											<span>Source URL Unavailable</span>
+										)}
+									</div>
+								</li>
+							);
+						})}
 					</ul>
 				</div>
 			</div>

@@ -1,6 +1,7 @@
 import js from "@eslint/js";
-import globals from "globals";
+import boundaries from "eslint-plugin-boundaries";
 import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
@@ -14,9 +15,30 @@ export default tseslint.config(
 		},
 		plugins: {
 			"react-hooks": reactHooks,
+			boundaries,
+		},
+		settings: {
+			"boundaries/elements": [
+				{ type: "components", pattern: "src/components" },
+				{ type: "root", pattern: "src" },
+			],
 		},
 		rules: {
 			...reactHooks.configs.recommended.rules,
+			"boundaries/dependencies": [
+				"error",
+				{
+					default: "allow",
+					policies: [
+						{
+							from: { element: { type: "components" } },
+							disallow: [
+								{ to: { element: { type: "root" }, internalPath: "App.tsx" } },
+							],
+						},
+					],
+				},
+			],
 		},
 	},
 );
