@@ -1,19 +1,18 @@
 /**
- * Automates a full end-to-end screen recording walkthrough of Stockly Signal Radar.
+ * Automates an end-to-end H.264 MP4 screen recording walkthrough of Stockly Signal Radar.
  *
- * Purpose: Launch the local stack (if not already running), drive a scripted product demo
- * across Accounts, Filters, Run Scan modal, Run Logs, Evaluation, and Dark Theme, and save a video.
- * Inputs: --url, --out, --name, --width, --height, --no-server, --with-lookup, --run-eval, --slow-mo.
- * Outputs: Video file (<name>.webm, plus <name>.mp4 when system ffmpeg supports libx264) in --out.
+ * Purpose: Launch the local stack (if not already running), record lossless PNG compositor
+ * frames across every required GTM capability, and encode a Rec.709 H.264 MP4 video.
+ * Inputs: --url, --out, --name, --width, --height, --no-server, --slow-mo.
+ * Outputs: Standard H.264 MP4 (<name>.mp4) in --out.
  * Run: node scripts/record_demo_video.mjs
  */
 
 import {
-	copyFileSync,
 	existsSync,
 	mkdirSync,
-	readdirSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -21,6 +20,9 @@ import { createRequire } from "node:module";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const IS_WIN = process.platform === "win32";
+const VENV_PYTHON = IS_WIN
+	? join(REPO_ROOT, ".venv", "Scripts", "python.exe")
+	: join(REPO_ROOT, ".venv", "bin", "python");
 
 process.env.PLAYWRIGHT_BROWSERS_PATH =
 	process.env.PLAYWRIGHT_BROWSERS_PATH ||
@@ -44,9 +46,7 @@ function parseArgs(argv) {
 		width: 1440,
 		height: 900,
 		noServer: false,
-		withLookup: false,
-		runEval: false,
-		slowMo: 40,
+		slowMo: 25,
 	};
 	for (let i = 2; i < argv.length; i += 1) {
 		const flag = argv[i];
@@ -56,8 +56,6 @@ function parseArgs(argv) {
 		else if (flag === "--width") args.width = Number(argv[++i]);
 		else if (flag === "--height") args.height = Number(argv[++i]);
 		else if (flag === "--no-server") args.noServer = true;
-		else if (flag === "--with-lookup") args.withLookup = true;
-		else if (flag === "--run-eval") args.runEval = true;
 		else if (flag === "--slow-mo") args.slowMo = Number(argv[++i]);
 	}
 	return args;
@@ -150,20 +148,195 @@ function ensurePlaywrightInstalled() {
 	}
 }
 
-async function moveAndClick(page, locator, pauseAfterMs = 900) {
+function hasLibx264(ffmpegExe) {
+	const res = spawnSync(ffmpegExe, ["-encoders"], { encoding: "utf8" });
+	return res.status === 0 && Boolean(res.stdout?.includes("libx264"));
+}
+
+function findH264Ffmpeg() {
+	if (hasLibx264("ffmpeg")) {
+		return "ffmpeg";
+	}
+	if (existsSync(VENV_PYTHON)) {
+		const pyRes = spawnSync(
+			VENV_PYTHON,
+			["-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"],
+			{ encoding: "utf8" },
+		);
+		const bundledExe = pyRes.stdout?.trim();
+		if (pyRes.status === 0 && bundledExe && existsSync(bundledExe) && hasLibx264(bundledExe)) {
+			return bundledExe;
+		}
+	}
+	throw new Error(
+		"No FFmpeg binary with libx264 found. Install imageio-ffmpeg in .venv or FFmpeg on PATH.",
+	);
+}
+
+class LosslessFrameRecorder {
+	constructor(context, framesDir, width, height) {
+		this.context = context;
+		this.framesDir = framesDir;
+		this.width = width;
+		this.height = height;
+		this.frames = [];
+		this.frameIndex = 0;
+		this.activeCdp = null;
+		this.activeHandler = null;
+		this.stopped = false;
+	}
+
+	_saveFrame(buffer) {
+		if (this.stopped) return;
+		this.frameIndex += 1;
+		const filename = `frame_${String(this.frameIndex).padStart(6, "0")}.png`;
+		const filePath = join(this.framesDir, filename);
+		writeFileSync(filePath, buffer);
+		this.frames.push({ file: filename, timeMs: performance.now() });
+	}
+
+	async detach() {
+		if (this.activeCdp) {
+			if (this.activeHandler) {
+				this.activeCdp.off("Page.screencastFrame", this.activeHandler);
+			}
+			try {
+				await this.activeCdp.send("Page.stopScreencast");
+			} catch {
+				// Ignore errors if the target page already closed.
+			}
+			try {
+				await this.activeCdp.detach();
+			} catch {
+				// Ignore detach errors on closed tabs.
+			}
+			this.activeCdp = null;
+			this.activeHandler = null;
+		}
+	}
+
+	async attach(page) {
+		await this.detach();
+		if (this.stopped) return;
+
+		// Capture an immediate crisp baseline frame so tab switches never drop frames.
+		try {
+			const snap = await page.screenshot({ type: "png" });
+			this._saveFrame(snap);
+		} catch {
+			// Ignore screenshot errors if page is navigating.
+		}
+
+		const cdp = await this.context.newCDPSession(page);
+		const onFrame = async (evt) => {
+			if (!this.stopped) {
+				this._saveFrame(Buffer.from(evt.data, "base64"));
+			}
+			try {
+				await cdp.send("Page.screencastFrameAck", { sessionId: evt.sessionId });
+			} catch {
+				// Ignore ack failures when closing or switching pages.
+			}
+		};
+		cdp.on("Page.screencastFrame", onFrame);
+		await cdp.send("Page.startScreencast", {
+			format: "png",
+			maxWidth: this.width,
+			maxHeight: this.height,
+			everyNthFrame: 1,
+		});
+		this.activeCdp = cdp;
+		this.activeHandler = onFrame;
+	}
+
+	async finish(ffmpegExe, mp4Path) {
+		const endTimeMs = performance.now();
+		this.stopped = true;
+		await this.detach();
+
+		if (this.frames.length === 0) {
+			throw new Error("No video frames were captured during walkthrough.");
+		}
+
+		const lines = [];
+		for (let i = 0; i < this.frames.length; i += 1) {
+			const current = this.frames[i];
+			const nextTimeMs =
+				i + 1 < this.frames.length ? this.frames[i + 1].timeMs : endTimeMs;
+			const durationSec = Math.max(1 / 30, (nextTimeMs - current.timeMs) / 1000);
+			lines.push(`file '${current.file}'`);
+			lines.push(`duration ${durationSec.toFixed(4)}`);
+		}
+		// Repeat final frame without duration so FFmpeg concat honors the last pause.
+		lines.push(`file '${this.frames[this.frames.length - 1].file}'`);
+
+		const concatPath = join(this.framesDir, "frames.txt");
+		writeFileSync(concatPath, `${lines.join("\n")}\n`, "utf8");
+
+		const res = spawnSync(
+			ffmpegExe,
+			[
+				"-y",
+				"-f",
+				"concat",
+				"-safe",
+				"0",
+				"-i",
+				concatPath,
+				"-vf",
+				"scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+				"-fps_mode",
+				"cfr",
+				"-r",
+				"30",
+				"-c:v",
+				"libx264",
+				"-preset",
+				"medium",
+				"-crf",
+				"16",
+				"-profile:v",
+				"high",
+				"-level",
+				"4.1",
+				"-colorspace",
+				"bt709",
+				"-color_primaries",
+				"bt709",
+				"-color_trc",
+				"bt709",
+				"-color_range",
+				"tv",
+				"-movflags",
+				"+faststart",
+				mp4Path,
+			],
+			{ stdio: "inherit" },
+		);
+		if (res.status !== 0 || !existsSync(mp4Path)) {
+			throw new Error("FFmpeg failed to encode H.264 MP4 recording.");
+		}
+	}
+}
+
+async function moveCursorTo(page, locator) {
 	await locator.scrollIntoViewIfNeeded();
 	const box = await locator.boundingBox();
 	if (box) {
-		const targetX = box.x + box.width / 2;
-		const targetY = box.y + box.height / 2;
-		await page.mouse.move(targetX, targetY, { steps: 18 });
-		await page.waitForTimeout(180);
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+			steps: 18,
+		});
+		await page.waitForTimeout(200);
 	}
+}
+
+async function moveAndClick(page, locator, pauseAfterMs = 1500) {
+	await moveCursorTo(page, locator);
 	await locator.click();
 	await page.waitForTimeout(pauseAfterMs);
 }
 
-async function smoothScroll(page, containerSelector, deltaY, steps = 10) {
+async function smoothScroll(page, containerSelector, deltaY, steps = 14) {
 	await page.evaluate(
 		async ({ selector, totalY, count }) => {
 			const el = selector ? document.querySelector(selector) : window;
@@ -174,176 +347,314 @@ async function smoothScroll(page, containerSelector, deltaY, steps = 10) {
 				} else if (el) {
 					el.scrollBy(0, stepY);
 				}
-				await new Promise((r) => setTimeout(r, 45));
+				await new Promise((r) => setTimeout(r, 50));
 			}
 		},
 		{ selector: containerSelector, totalY: deltaY, count: steps },
 	);
 }
 
-function tryConvertMp4(webmPath, mp4Path) {
-	const probe = spawnSync("ffmpeg", ["-version"], { stdio: "pipe" });
-	if (probe.status !== 0) return false;
-	const encodersOut = spawnSync("ffmpeg", ["-encoders"], { encoding: "utf8" });
-	if (!encodersOut.stdout?.includes("libx264")) return false;
-	const res = spawnSync(
-		"ffmpeg",
-		[
-			"-y",
-			"-i",
-			webmPath,
-			"-c:v",
-			"libx264",
-			"-pix_fmt",
-			"yuv420p",
-			"-movflags",
-			"+faststart",
-			mp4Path,
-		],
-		{ stdio: "inherit" },
-	);
-	return res.status === 0 && existsSync(mp4Path);
+async function installDemoCursor(page) {
+	await page.addInitScript(() => {
+		try {
+			localStorage.setItem("color-scheme", "light");
+		} catch {
+			// Ignore storage access failure.
+		}
+		window.addEventListener("DOMContentLoaded", () => {
+			if (document.getElementById("demo-cursor-ring")) return;
+			const dot = document.createElement("div");
+			dot.id = "demo-cursor-ring";
+			Object.assign(dot.style, {
+				position: "fixed",
+				width: "18px",
+				height: "18px",
+				borderRadius: "9999px",
+				border: "2px solid #2563eb",
+				background: "rgba(37, 99, 235, 0.18)",
+				pointerEvents: "none",
+				zIndex: "2147483647",
+				transform: "translate(-50%, -50%)",
+				transition: "transform 120ms ease, background 120ms ease",
+				left: "-40px",
+				top: "-40px",
+			});
+			document.body.appendChild(dot);
+			window.addEventListener("mousemove", (e) => {
+				dot.style.left = `${e.clientX}px`;
+				dot.style.top = `${e.clientY}px`;
+			});
+			window.addEventListener("mousedown", () => {
+				dot.style.transform = "translate(-50%, -50%) scale(0.75)";
+				dot.style.background = "rgba(37, 99, 235, 0.42)";
+			});
+			window.addEventListener("mouseup", () => {
+				dot.style.transform = "translate(-50%, -50%) scale(1)";
+				dot.style.background = "rgba(37, 99, 235, 0.18)";
+			});
+		});
+	});
 }
 
-async function runWalkthrough(page, args) {
+async function runWalkthrough(context, page, recorder, args) {
 	await page.goto(args.url, { waitUntil: "networkidle" });
 	await page.locator("h1.page-heading").waitFor({ state: "visible" });
 	await page.evaluate(() => document.fonts.ready);
-	await page.waitForTimeout(1400);
+	await page.waitForTimeout(500);
 
-	// 1. Inspect top ranked accounts and score breakdown.
+	// Begin recording only once the UI is fully painted (prevents blank opening frames).
+	await recorder.attach(page);
+	await page.waitForTimeout(3000);
+
+	// 1. Ranked company list overview, Signals tooltip, and CSV/JSON exports.
+	const infoTooltipBtn = page.locator("button.info-icon-btn");
+	if (await infoTooltipBtn.isVisible()) {
+		await moveCursorTo(page, infoTooltipBtn);
+		await page.waitForTimeout(2200);
+	}
+
+	const exportCsvBtn = page.getByRole("link", { name: /Export CSV/i });
+	if (await exportCsvBtn.isVisible()) {
+		const [download] = await Promise.all([
+			page.waitForEvent("download").catch(() => null),
+			moveAndClick(page, exportCsvBtn, 1600),
+		]);
+		if (download) await download.delete().catch(() => {});
+	}
+	await moveCursorTo(page, page.getByRole("link", { name: /Export JSON/i }));
+	await page.waitForTimeout(1200);
+
+	// 2. Drill into top ranked accounts: score calculation, outreach copy, evidence, and live source link.
 	const rows = page.locator("table.accounts-table tbody tr");
 	const rowCount = await rows.count();
 	if (rowCount > 0) {
-		await moveAndClick(page, page.locator("button.breakdown-toggle"), 1100);
-		await smoothScroll(page, null, 280, 12);
-		await page.waitForTimeout(700);
+		await moveAndClick(page, page.locator("button.breakdown-toggle"), 2600);
 		await moveAndClick(
 			page,
 			page.getByRole("button", { name: /Copy Angle/i }),
-			900,
+			2000,
 		);
-		await smoothScroll(page, null, -280, 10);
-		await page.waitForTimeout(500);
-	}
-	if (rowCount > 1) {
-		await moveAndClick(page, rows.nth(1), 1200);
-	}
-	if (rowCount > 2) {
-		await moveAndClick(page, rows.nth(2), 1100);
+		await smoothScroll(page, null, 460, 16);
+		await page.waitForTimeout(2600);
+		await smoothScroll(page, null, 420, 14);
+		await page.waitForTimeout(2200);
+
+		// Open a verified external source link in a real tab, inspect it briefly, and return.
+		const sourceLink = page.locator("a.source-link").first();
+		if (await sourceLink.isVisible()) {
+			const [popup] = await Promise.all([
+				context.waitForEvent("page", { timeout: 10000 }).catch(() => null),
+				moveAndClick(page, sourceLink, 500),
+			]);
+			if (popup) {
+				await popup
+					.waitForLoadState("domcontentloaded", { timeout: 10000 })
+					.catch(() => {});
+				await popup.waitForTimeout(900);
+				await recorder.attach(popup);
+				await popup.waitForTimeout(2800);
+				await smoothScroll(popup, null, 280, 12);
+				await popup.waitForTimeout(1800);
+				await recorder.attach(page);
+				await popup.close().catch(() => {});
+				await page.waitForTimeout(1200);
+			}
+		}
+
+		await smoothScroll(page, null, -880, 16);
+		await page.waitForTimeout(1200);
 	}
 
-	// 2. Demonstrate Tier filter and Search box.
-	await moveAndClick(page, page.locator("#filter-tier"), 500);
-	await moveAndClick(page, page.getByRole("option", { name: "Hot" }), 1100);
-	await moveAndClick(page, page.locator("#filter-tier"), 400);
+	if (rowCount > 1) {
+		await moveAndClick(page, rows.nth(1), 2400);
+		await moveAndClick(page, page.locator("button.breakdown-toggle"), 2200);
+		await smoothScroll(page, null, 340, 12);
+		await page.waitForTimeout(2200);
+		await smoothScroll(page, null, -340, 12);
+	}
+
+	if (rowCount > 2) {
+		await moveAndClick(page, rows.nth(2), 2200);
+	}
+
+	// 3. Demonstrate Tier, Source (SEC Filings), Signal, and Search filters.
+	await moveAndClick(page, page.locator("#filter-tier"), 800);
+	await moveAndClick(page, page.getByRole("option", { name: "Hot" }), 2200);
+	await moveAndClick(page, page.locator("#filter-tier"), 700);
+	await moveAndClick(page, page.getByRole("option", { name: "Warm" }), 2400);
+	await moveAndClick(page, page.locator("#filter-tier"), 700);
 	await moveAndClick(
 		page,
 		page.getByRole("option", { name: "All Tiers" }),
-		800,
+		1400,
 	);
 
-	const firstCompany =
-		rowCount > 0
-			? ((await rows.nth(0).locator("th").innerText()).split("\n")[0] ??
-				"Saronic")
-			: "Saronic";
+	await moveAndClick(page, page.locator("#filter-source"), 800);
+	await moveAndClick(
+		page,
+		page.getByRole("option", { name: "SEC Filings" }),
+		2600,
+	);
+	await smoothScroll(page, null, 260, 10);
+	await page.waitForTimeout(1800);
+	await smoothScroll(page, null, -260, 10);
+	await moveAndClick(page, page.locator("#filter-source"), 700);
+	await moveAndClick(
+		page,
+		page.getByRole("option", { name: "All Sources" }),
+		1400,
+	);
+
+	await moveAndClick(page, page.locator("#filter-signal"), 800);
+	await moveAndClick(
+		page,
+		page.getByRole("option", { name: /Material Shortages Disrupt Production/i }),
+		2400,
+	);
+	await moveAndClick(page, page.locator("#filter-signal"), 700);
+	await moveAndClick(
+		page,
+		page.getByRole("option", { name: "All Signals" }),
+		1400,
+	);
+
 	const searchInput = page.locator("#filter-search");
-	await moveAndClick(page, searchInput, 300);
-	await searchInput.pressSequentially(firstCompany.slice(0, 10), { delay: 55 });
-	await page.waitForTimeout(1100);
+	await moveAndClick(page, searchInput, 400);
+	await searchInput.pressSequentially("kanban", { delay: 85 });
+	await page.waitForTimeout(2400);
 	const clearBtn = page.getByRole("button", { name: "Clear Search Filter" });
 	if (await clearBtn.isVisible()) {
-		await moveAndClick(page, clearBtn, 900);
+		await moveAndClick(page, clearBtn, 1600);
 	}
 
-	// 3. Demonstrate Run Scan and Single-Company Lookup modal.
+	// 4. Run live Single-Company Lookup (Saronic) and live Broad ICP Scan.
 	await moveAndClick(
 		page,
 		page.getByRole("button", { name: "Run Scan" }),
-		1000,
+		1200,
 	);
 	await moveAndClick(
 		page,
 		page.getByRole("tab", { name: "Single-Company Lookup" }),
-		700,
+		900,
 	);
 	const lookupInput = page.locator("#lookup-target");
-	await moveAndClick(page, lookupInput, 250);
-	await lookupInput.pressSequentially("Saronic", { delay: 65 });
-	await page.waitForTimeout(800);
+	await moveAndClick(page, lookupInput, 350);
+	await lookupInput.pressSequentially("Saronic", { delay: 85 });
+	await page.waitForTimeout(900);
+	await moveAndClick(
+		page,
+		page.getByRole("button", { name: /Start Scan/i }),
+		400,
+	);
+	await page
+		.locator(".lookup-banner")
+		.waitFor({ state: "visible", timeout: 45000 });
+	await page.waitForTimeout(2800);
+	await smoothScroll(page, null, 320, 12);
+	await page.waitForTimeout(2000);
+	await smoothScroll(page, null, -320, 12);
 
-	if (args.withLookup) {
-		await moveAndClick(
-			page,
-			page.getByRole("button", { name: /Start Scan/i }),
-			500,
-		);
-		await page
-			.locator(".lookup-banner")
-			.waitFor({ state: "visible", timeout: 45000 });
-		await page.waitForTimeout(1600);
-		const restoreBtn = page.getByRole("button", { name: "Restore Full List" });
-		if (await restoreBtn.isVisible()) {
-			await moveAndClick(page, restoreBtn, 900);
-		}
-	} else {
-		await moveAndClick(page, page.getByRole("button", { name: "Cancel" }), 700);
+	const restoreBtn = page.getByRole("button", { name: "Restore Full List" });
+	if (await restoreBtn.isVisible()) {
+		await moveAndClick(page, restoreBtn, 1600);
 	}
 
-	// 4. Switch to Run Logs to highlight telemetry and classifier cost.
+	// Open Broad ICP Scan: select 2 job boards + 2 non-job sources with keyword "shortage".
+	await moveAndClick(
+		page,
+		page.getByRole("button", { name: "Run Scan" }),
+		1100,
+	);
+	await moveAndClick(
+		page,
+		page.getByRole("tab", { name: "Broad ICP Scan" }),
+		700,
+	);
+	const queryInput = page.locator("#scan-query");
+	await moveAndClick(page, queryInput, 350);
+	await queryInput.pressSequentially("shortage", { delay: 80 });
+	await page.waitForTimeout(600);
+
+	// Uncheck Greenhouse and Ashby so the live multi-source scan completes briskly in ~12s.
+	for (const labelText of ["Greenhouse Boards", "Ashby Boards"]) {
+		const cb = page.locator("label.custom-check", { hasText: labelText });
+		if (await cb.isVisible()) {
+			await moveAndClick(page, cb, 500);
+		}
+	}
+	await page.waitForTimeout(900);
+	await moveAndClick(
+		page,
+		page.getByRole("button", { name: /Start Scan/i }),
+		500,
+	);
+	await page
+		.locator(".dialog-panel")
+		.waitFor({ state: "hidden", timeout: 60000 });
+	await page.waitForTimeout(3000);
+
+	const postScanRows = page.locator("table.accounts-table tbody tr");
+	if ((await postScanRows.count()) > 1) {
+		await moveAndClick(page, postScanRows.nth(1), 2200);
+	}
+
+	// 5. Run Logs view: telemetry, staffing filter counts, LLM tokens, and cost.
 	await moveAndClick(
 		page,
 		page.getByRole("button", { name: "Run Logs" }),
-		1500,
+		3200,
 	);
-	await smoothScroll(page, null, 240, 10);
-	await page.waitForTimeout(900);
-	await smoothScroll(page, null, -240, 10);
+	await smoothScroll(page, null, 280, 12);
+	await page.waitForTimeout(2400);
+	await smoothScroll(page, null, -280, 12);
+	await page.waitForTimeout(1200);
 
-	// 5. Switch to Evaluation view.
+	// 6. Evaluation view: precision/recall, live re-run, and failure-case analysis.
 	await moveAndClick(
 		page,
 		page.getByRole("button", { name: "Evaluation" }),
-		1400,
+		2600,
 	);
-	if (args.runEval) {
-		await moveAndClick(
-			page,
-			page.getByRole("button", { name: /Re-Run Evaluation/i }),
-			500,
-		);
-		await page
-			.getByRole("button", { name: /Re-Run Evaluation/i })
-			.waitFor({ state: "visible", timeout: 60000 });
-		await page.waitForTimeout(1000);
-	}
-	await smoothScroll(page, null, 320, 12);
-	await page.waitForTimeout(900);
-	await smoothScroll(page, null, -320, 10);
+	const rerunBtn = page.getByRole("button", { name: /Re-Run Evaluation/i });
+	await moveAndClick(page, rerunBtn, 600);
+	await page
+		.getByRole("button", { name: /Re-Run Evaluation/i })
+		.waitFor({ state: "visible", timeout: 60000 });
+	await page.waitForTimeout(2600);
+	await smoothScroll(page, null, 480, 16);
+	await page.waitForTimeout(3200);
+	await smoothScroll(page, null, 480, 16);
+	await page.waitForTimeout(3000);
+	await smoothScroll(page, null, -960, 16);
+	await page.waitForTimeout(1500);
 
-	// 6. Toggle Dark Theme and close on Accounts view.
+	// 7. Dark Theme showcase and closing Accounts workbench view.
 	const themeBtn = page.getByRole("button", {
 		name: /Switch to (Dark|Light) Theme/i,
 	});
-	await moveAndClick(page, themeBtn, 1100);
+	await moveAndClick(page, themeBtn, 2200);
 	await moveAndClick(
 		page,
 		page.getByRole("button", { name: "Accounts" }),
-		1600,
+		1000,
 	);
+	await page.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+	await page.waitForTimeout(2600);
 }
 
 async function main() {
 	const args = parseArgs(process.argv);
 	ensurePlaywrightInstalled();
+	const ffmpegExe = findH264Ffmpeg();
+	console.log(`[record] Using H.264 FFmpeg binary: ${ffmpegExe}`);
 
 	const { chromium } = require(PW_MODULE_PATH);
 	const outDir = resolve(REPO_ROOT, args.out);
-	const rawVideoDir = resolve(REPO_ROOT, ".agent-local", "tmp", "video-raw");
+	const framesDir = resolve(REPO_ROOT, ".agent-local", "tmp", "video-frames");
 	mkdirSync(outDir, { recursive: true });
-	rmSync(rawVideoDir, { recursive: true, force: true });
-	mkdirSync(rawVideoDir, { recursive: true });
+	rmSync(framesDir, { recursive: true, force: true });
+	mkdirSync(framesDir, { recursive: true });
 
 	let devProc = null;
 	const alreadyRunning =
@@ -372,17 +683,14 @@ async function main() {
 		slowMo: args.slowMo,
 	});
 	const consoleErrors = [];
-	let recordedVideoPath = "";
+	const finalMp4 = join(outDir, `${args.name}.mp4`);
 
 	try {
 		const context = await browser.newContext({
 			viewport: { width: args.width, height: args.height },
 			deviceScaleFactor: 1,
 			colorScheme: "light",
-			recordVideo: {
-				dir: rawVideoDir,
-				size: { width: args.width, height: args.height },
-			},
+			acceptDownloads: true,
 		});
 		const page = await context.newPage();
 		page.on("console", (msg) => {
@@ -392,74 +700,28 @@ async function main() {
 			consoleErrors.push(err.message);
 		});
 
-		await page.addInitScript(() => {
-			try {
-				localStorage.setItem("color-scheme", "light");
-			} catch {
-				// Ignore storage access failure.
-			}
-			window.addEventListener("DOMContentLoaded", () => {
-				const dot = document.createElement("div");
-				dot.id = "demo-cursor-ring";
-				Object.assign(dot.style, {
-					position: "fixed",
-					width: "18px",
-					height: "18px",
-					borderRadius: "9999px",
-					border: "2px solid #2563eb",
-					background: "rgba(37, 99, 235, 0.18)",
-					pointerEvents: "none",
-					zIndex: "2147483647",
-					transform: "translate(-50%, -50%)",
-					transition: "transform 120ms ease, background 120ms ease",
-					left: "-40px",
-					top: "-40px",
-				});
-				document.body.appendChild(dot);
-				window.addEventListener("mousemove", (e) => {
-					dot.style.left = `${e.clientX}px`;
-					dot.style.top = `${e.clientY}px`;
-				});
-				window.addEventListener("mousedown", () => {
-					dot.style.transform = "translate(-50%, -50%) scale(0.75)";
-					dot.style.background = "rgba(37, 99, 235, 0.42)";
-				});
-				window.addEventListener("mouseup", () => {
-					dot.style.transform = "translate(-50%, -50%) scale(1)";
-					dot.style.background = "rgba(37, 99, 235, 0.18)";
-				});
-			});
-		});
-
-		const videoHandle = page.video();
-		console.log("[record] Recording automated product walkthrough.");
-		await runWalkthrough(page, args);
+		await installDemoCursor(page);
+		const recorder = new LosslessFrameRecorder(
+			context,
+			framesDir,
+			args.width,
+			args.height,
+		);
+		console.log("[record] Recording lossless PNG walkthrough frames.");
+		await runWalkthrough(context, page, recorder, args);
+		console.log(
+			`[record] Captured ${recorder.frames.length} lossless compositor frames. Encoding H.264 MP4...`,
+		);
+		await recorder.finish(ffmpegExe, finalMp4);
 		await context.close();
-		if (videoHandle) {
-			recordedVideoPath = await videoHandle.path();
-		}
 	} finally {
 		await browser.close();
 		if (devProc) killTree(devProc);
+		rmSync(framesDir, { recursive: true, force: true });
 	}
 
-	if (!recordedVideoPath || !existsSync(recordedVideoPath)) {
-		const files = readdirSync(rawVideoDir).filter((f) => f.endsWith(".webm"));
-		if (files.length === 0) {
-			throw new Error("Playwright did not produce a recorded video file.");
-		}
-		recordedVideoPath = join(rawVideoDir, files[0]);
-	}
-
-	const finalWebm = join(outDir, `${args.name}.webm`);
-	copyFileSync(recordedVideoPath, finalWebm);
-	rmSync(rawVideoDir, { recursive: true, force: true });
-	console.log(`[record] Saved WebM recording to ${finalWebm}`);
-
-	const finalMp4 = join(outDir, `${args.name}.mp4`);
-	if (tryConvertMp4(finalWebm, finalMp4)) {
-		console.log(`[record] Converted MP4 recording to ${finalMp4}`);
-	}
+	console.log(`[record] Saved standard H.264 MP4 recording to ${finalMp4}`);
+	spawnSync(ffmpegExe, ["-i", finalMp4], { stdio: "inherit" });
 
 	if (consoleErrors.length > 0) {
 		console.error("Console errors observed during recording:", consoleErrors);
