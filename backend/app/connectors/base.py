@@ -18,7 +18,7 @@ from app.config import get_settings
 from app.models import RawDocument, RunError
 from app.security import sanitize_http_url, sanitize_slug_segment, scrub_sensitive_text
 
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
 def html_to_clean_text(html_or_text: str) -> str:

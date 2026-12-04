@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, Field
 
-from app.config import REPO_ROOT
+from app.config import REPO_ROOT, get_settings
 from app.detection.indirect_detector import LlmUsageStats
 from app.detection.pipeline import detect_signals_for_document
 from app.detection.signal_catalog import get_signal_catalog
@@ -85,6 +86,8 @@ async def run_evaluation(
     per_doc_results: list[dict[str, Any]] = []
 
     async with httpx.AsyncClient() as client:
+        sem = asyncio.Semaphore(max(1, get_settings().max_concurrent_requests))
+        prepared: list[tuple[LabeledDocument, RawDocument, bool]] = []
         for fx in fixtures:
             raw_doc = RawDocument(
                 doc_id=fx.doc_id,
@@ -108,19 +111,30 @@ async def run_evaluation(
             icp_ok, _ = passes_icp(raw_doc, region="US") if keep else (False, "staffing_dropped")
             if icp_ok == fx.is_icp_expected:
                 icp_correct += 1
+            prepared.append((fx, raw_doc, icp_ok))
 
-            predicted_matches = (
-                await detect_signals_for_document(
-                    doc=raw_doc,
-                    canonical_company=raw_doc.company_name,
-                    domain=fx.company_domain,
+        async def _eval_one(
+            fx_item: LabeledDocument, doc_item: RawDocument, is_icp: bool
+        ) -> list[Any]:
+            if not is_icp:
+                return []
+            async with sem:
+                return await detect_signals_for_document(
+                    doc=doc_item,
+                    canonical_company=doc_item.company_name,
+                    domain=fx_item.company_domain,
                     usage=usage,
                     catalog=catalog,
                     client=client,
                 )
-                if icp_ok
-                else []
-            )
+
+        all_predictions = await asyncio.gather(
+            *(_eval_one(fx, raw_doc, icp_ok) for fx, raw_doc, icp_ok in prepared)
+        )
+
+        for (fx, _raw_doc, icp_ok), predicted_matches in zip(
+            prepared, all_predictions, strict=True
+        ):
 
             expected_by_sig = {e.signal_id: e.match_type for e in fx.expected_signals}
             pred_by_sig = {m.signal_id: m for m in predicted_matches}

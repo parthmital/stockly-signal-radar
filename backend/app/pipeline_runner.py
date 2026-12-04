@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections import defaultdict
@@ -11,6 +12,7 @@ from typing import Literal
 
 import httpx
 
+from app.config import get_settings
 from app.connectors.base import FetchContext
 from app.connectors.registry import fetch_all_sources, fetch_single_company_sources
 from app.detection.indirect_detector import LlmUsageStats
@@ -49,6 +51,7 @@ async def _process_documents(
     docs_by_company: dict[str, list[RawDocument]] = defaultdict(list)
     company_meta: dict[str, dict] = {}
     matches_by_company: dict[str, list[SignalMatch]] = defaultdict(list)
+    pending_docs: list[tuple[str, str, RawDocument]] = []
 
     for doc in docs:
         keep, resolved_name = resolve_staffing_client(doc)
@@ -85,14 +88,28 @@ async def _process_documents(
         if meta["employees"] is None and doc.employee_estimate is not None:
             meta["employees"] = doc.employee_estimate
 
-        doc_matches = await detect_signals_for_document(
-            doc=doc,
-            canonical_company=canonical_name,
-            domain=meta["domain"],
-            usage=usage,
-            catalog=catalog,
-            client=client,
-        )
+        pending_docs.append((company_id, canonical_name, doc))
+
+    sem = asyncio.Semaphore(max(1, get_settings().max_concurrent_requests))
+
+    async def _detect_one(
+        company_id: str, canonical_name: str, item_doc: RawDocument
+    ) -> tuple[str, list[SignalMatch]]:
+        async with sem:
+            doc_matches = await detect_signals_for_document(
+                doc=item_doc,
+                canonical_company=canonical_name,
+                domain=company_meta[company_id]["domain"],
+                usage=usage,
+                catalog=catalog,
+                client=client,
+            )
+            return company_id, doc_matches
+
+    detected_batches = await asyncio.gather(
+        *(_detect_one(cid, cname, item_doc) for cid, cname, item_doc in pending_docs)
+    )
+    for company_id, doc_matches in detected_batches:
         matches_by_company[company_id].extend(doc_matches)
 
     for company_id, comp_docs in docs_by_company.items():
