@@ -7,8 +7,8 @@ semantic-frame fallback and a cross-posting pattern detector.
 
 from __future__ import annotations
 
-import hashlib
 import json
+import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -17,8 +17,16 @@ import httpx
 
 from app.config import RadarSettings, get_settings
 from app.detection.quote_verifier import split_sentences, verify_quote_in_source
-from app.detection.signal_catalog import SignalCatalog, SignalDefinition, get_signal_catalog
+from app.detection.signal_catalog import (
+    SignalCatalog,
+    build_match_id,
+    get_signal_catalog,
+    has_negative_exclusion,
+)
 from app.models import RawDocument, SignalMatch
+from app.security import scrub_sensitive_text
+
+logger = logging.getLogger("signal_radar.detection")
 
 SYSTEM_PROMPT = """You are Signal Radar, a GTM analyst for manufacturing.
 - You look for business pain, not technology buzzwords
@@ -51,15 +59,6 @@ class LlmUsageStats:
     tokens_input: int = 0
     tokens_output: int = 0
     cost_usd: float = 0.0
-
-
-def _make_match_id(doc_id: str, signal_id: str, quote: str) -> str:
-    digest = hashlib.sha1(f"{doc_id}|{signal_id}|indirect|{quote}".encode()).hexdigest()[:12]
-    return f"m_{digest}"
-
-
-def _has_negative_exclusion(signal: SignalDefinition, text: str) -> bool:
-    return any(excl.search(text) for excl in signal.negative_exclusions)
 
 
 def resolve_llm_provider(settings: RadarSettings | None = None) -> str:
@@ -104,7 +103,7 @@ def _detect_indirect_with_frames(
 
         matched_for_signal = False
         for sentence in sentences:
-            if _has_negative_exclusion(signal, sentence):
+            if has_negative_exclusion(signal, sentence):
                 continue
             for frame in signal.indirect_frames:
                 has_anchor = any(a.search(sentence) for a in frame.anchor_patterns)
@@ -120,7 +119,7 @@ def _detect_indirect_with_frames(
                     continue
                 matches.append(
                     SignalMatch(
-                        match_id=_make_match_id(doc.doc_id, signal.id, verified),
+                        match_id=build_match_id(doc.doc_id, signal.id, "indirect", verified),
                         company=doc.company_name,
                         canonical_company=canonical_company,
                         domain=domain,
@@ -202,12 +201,10 @@ async def _call_llm_classifier(
 
     elif provider == "gemini":
         model = settings.radar_llm_model or "gemini-2.0-flash"
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={settings.gemini_api_key}"
-        )
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/" f"{model}:generateContent"
         resp = await client.post(
             url,
+            headers={"x-goog-api-key": settings.gemini_api_key},
             json={
                 "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -312,8 +309,13 @@ async def detect_indirect_signals(
         candidates = await _call_llm_classifier(
             http, provider, settings, doc, active_catalog, usage
         )
-    except Exception:
-        # Graceful fallback if LLM quota/network fails
+    except Exception as exc:
+        logger.warning(
+            "LLM classifier (%s) failed for %s; falling back to local semantic frames: %s",
+            provider,
+            doc.doc_id,
+            scrub_sensitive_text(str(exc)),
+        )
         return _detect_indirect_with_frames(
             doc, canonical_company, domain, active_catalog, exclude_signal_ids
         )
@@ -336,7 +338,7 @@ async def detect_indirect_signals(
             continue
         verified_matches.append(
             SignalMatch(
-                match_id=_make_match_id(doc.doc_id, signal_id, verified_quote),
+                match_id=build_match_id(doc.doc_id, signal_id, "indirect", verified_quote),
                 company=doc.company_name,
                 canonical_company=canonical_company,
                 domain=domain,
@@ -438,7 +440,7 @@ def detect_cross_posting_patterns(
 
     return [
         SignalMatch(
-            match_id=_make_match_id(anchor_doc.doc_id, signal.id, verified_quote),
+            match_id=build_match_id(anchor_doc.doc_id, signal.id, "indirect", verified_quote),
             company=anchor_doc.company_name,
             canonical_company=canonical_company,
             domain=domain,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -58,6 +59,17 @@ class SignalCatalog:
 
 def _compile_all(patterns: list[str]) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(p) for p in patterns)
+
+
+def has_negative_exclusion(signal: SignalDefinition, text: str) -> bool:
+    """Return True if any configured negative exclusion pattern matches text."""
+    return any(excl.search(text) for excl in signal.negative_exclusions)
+
+
+def build_match_id(doc_id: str, signal_id: str, match_type: str, quote: str) -> str:
+    """Generate a stable deterministic match ID using SHA-256."""
+    digest = hashlib.sha256(f"{doc_id}|{signal_id}|{match_type}|{quote}".encode()).hexdigest()[:12]
+    return f"m_{digest}"
 
 
 @lru_cache(maxsize=1)

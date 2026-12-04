@@ -176,6 +176,8 @@ async def fetch_sec_edgar_documents(
         if ":" not in hit_id:
             return None
         adsh, filename = hit_id.split(":", 1)
+        if not re.fullmatch(r"[0-9-]+", adsh) or not re.fullmatch(r"[A-Za-z0-9._-]+", filename):
+            return None
         ciks = src.get("ciks", [])
         if not ciks:
             return None

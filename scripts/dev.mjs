@@ -76,14 +76,24 @@ function runAsync(command, args, opts = {}) {
 						env: opts.env ?? process.env,
 						stdio: opts.stdio ?? "inherit",
 					});
+		let heartbeatTimer = null;
+		if (opts.heartbeatLabel) {
+			heartbeatTimer = setInterval(() => {
+				console.log(`[setup] ${opts.heartbeatLabel} still running...`);
+			}, 20000);
+		}
 		const onInterrupt = () => {
+			if (heartbeatTimer) clearInterval(heartbeatTimer);
 			console.log("\nSetup interrupted. Run npm run dev again to resume.");
-			child.kill("SIGINT");
+			killTree(child);
 			process.exit(130);
 		};
 		process.once("SIGINT", onInterrupt);
+		if (IS_WIN) process.once("SIGBREAK", onInterrupt);
 		child.on("exit", (code) => {
+			if (heartbeatTimer) clearInterval(heartbeatTimer);
 			process.removeListener("SIGINT", onInterrupt);
+			if (IS_WIN) process.removeListener("SIGBREAK", onInterrupt);
 			if (code === 0) resolvePromise();
 			else
 				rejectPromise(
@@ -91,7 +101,9 @@ function runAsync(command, args, opts = {}) {
 				);
 		});
 		child.on("error", (err) => {
+			if (heartbeatTimer) clearInterval(heartbeatTimer);
 			process.removeListener("SIGINT", onInterrupt);
+			if (IS_WIN) process.removeListener("SIGBREAK", onInterrupt);
 			rejectPromise(err);
 		});
 	});
@@ -140,30 +152,42 @@ async function ensureSetup() {
 
 	if (!venvHealthy || stamps.pythonHash !== pyHash) {
 		console.log("[setup] Installing Python dependencies into .venv.");
-		await runAsync(VENV_PYTHON, [
-			"-m",
-			"pip",
-			"install",
-			"-e",
-			".[dev]",
-			"--cache-dir",
-			join(CACHE_DIR, "pip"),
-			"--log",
-			join(CACHE_DIR, "pip-install.log"),
-		]);
+		await runAsync(
+			VENV_PYTHON,
+			[
+				"-m",
+				"pip",
+				"install",
+				"-e",
+				".[dev]",
+				"--cache-dir",
+				join(CACHE_DIR, "pip"),
+				"--log",
+				join(CACHE_DIR, "pip-install.log"),
+			],
+			{ heartbeatLabel: "Installing Python dependencies" },
+		);
 		stamps.pythonHash = pyHash;
 		writeStamps(stamps);
 	}
 
+	const hasLockfile = existsSync(
+		join(REPO_ROOT, "frontend", "package-lock.json"),
+	);
 	const nodeHash =
 		fileHash("frontend/package-lock.json") || fileHash("frontend/package.json");
 	const nodeHealthy = existsSync(join(REPO_ROOT, "frontend", "node_modules"));
 	if (!nodeHealthy || stamps.nodeHash !== nodeHash) {
 		console.log("[setup] Installing frontend dependencies.");
-		await runAsync("npm", ["install", "--no-audit", "--no-fund"], {
-			cwd: join(REPO_ROOT, "frontend"),
-			env: { ...process.env, npm_config_cache: join(CACHE_DIR, "npm") },
-		});
+		await runAsync(
+			"npm",
+			[hasLockfile ? "ci" : "install", "--no-audit", "--no-fund"],
+			{
+				cwd: join(REPO_ROOT, "frontend"),
+				env: { ...process.env, npm_config_cache: join(CACHE_DIR, "npm") },
+				heartbeatLabel: "Installing frontend dependencies",
+			},
+		);
 		stamps.nodeHash = nodeHash;
 		writeStamps(stamps);
 	}

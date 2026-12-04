@@ -5,6 +5,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+.import_linter_cache/
 
 # Node & Frontend
 node_modules/

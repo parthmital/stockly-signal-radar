@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 
@@ -18,6 +21,7 @@ from app.detection.pipeline import (
 from app.detection.signal_catalog import get_signal_catalog
 from app.models import (
     RawDocument,
+    RunError,
     RunLog,
     ScanRequest,
     ScoredCompany,
@@ -26,7 +30,10 @@ from app.models import (
 from app.resolution.company_resolver import CompanyDirectory, resolve_staffing_client
 from app.resolution.icp_filter import passes_icp
 from app.scoring.scorer import score_company_matches
+from app.security import scrub_sensitive_text
 from app.storage import RadarStorage
+
+logger = logging.getLogger("signal_radar.pipeline")
 
 
 async def _process_documents(
@@ -88,7 +95,6 @@ async def _process_documents(
         )
         matches_by_company[company_id].extend(doc_matches)
 
-    # Cross-posting pattern pass (for example difficulty hiring experienced planners)
     for company_id, comp_docs in docs_by_company.items():
         meta = company_meta[company_id]
         pattern_matches = detect_company_pattern_signals(
@@ -135,52 +141,87 @@ async def _process_documents(
     return scored
 
 
+async def _execute_pipeline_run(
+    mode: Literal["on_demand", "single_company", "scheduled"],
+    query: str,
+    region: str,
+    use_cache: bool,
+    fetch_fn: Callable[[FetchContext], Awaitable[tuple[list[RawDocument], list[str]]]],
+    storage: RadarStorage | None,
+    persist_companies: bool,
+) -> tuple[RunLog, list[ScoredCompany]]:
+    run_id = f"run_{uuid.uuid4().hex[:10]}"
+    run_log = RunLog(
+        run_id=run_id,
+        mode=mode,
+        status="running",
+        query=query,
+        region=region,
+    )
+
+    async with httpx.AsyncClient(follow_redirects=True) as client:
+        ctx = FetchContext.create(client=client, use_cache=use_cache)
+        try:
+            docs, active_sources = await fetch_fn(ctx)
+            run_log.sources_hit = active_sources
+            run_log.documents_fetched = len(docs)
+            run_log.documents_cached_hits = ctx.cache_hits
+            run_log.errors = ctx.errors
+            scored = await _process_documents(docs, region, run_log, client)
+            run_log.status = "completed"
+            logger.info(
+                "Run %s (%s) completed: %d docs -> %d ranked companies",
+                run_id,
+                mode,
+                len(docs),
+                len(scored),
+            )
+        except Exception as exc:
+            run_log.status = "failed"
+            run_log.errors.extend(ctx.errors)
+            run_log.errors.append(
+                RunError(
+                    source="pipeline",
+                    target=mode,
+                    message=scrub_sensitive_text(str(exc)),
+                    retries=0,
+                )
+            )
+            scored = []
+            logger.exception("Run %s (%s) failed", run_id, mode)
+        finally:
+            run_log.finished_at = datetime.now(UTC).isoformat()
+
+    if storage is not None:
+        storage.save_run(
+            run_log,
+            scored if (persist_companies and run_log.status == "completed") else None,
+        )
+    return run_log, scored
+
+
 async def execute_scan(
     request: ScanRequest,
     storage: RadarStorage | None = None,
     persist: bool = True,
 ) -> tuple[RunLog, list[ScoredCompany]]:
     """Run an on-demand Signal Radar scan across configured public sources."""
-    run_id = f"run_{uuid.uuid4().hex[:10]}"
-    run_log = RunLog(
-        run_id=run_id,
+    store = storage or (RadarStorage() if persist else None)
+    return await _execute_pipeline_run(
         mode="on_demand",
-        status="running",
         query=request.query,
         region=request.region,
+        use_cache=request.use_cache,
+        fetch_fn=lambda ctx: fetch_all_sources(
+            ctx=ctx,
+            sources=request.sources,
+            query=request.query,
+            company_filter=request.company_filter,
+            max_companies_per_source=request.max_companies_per_source,
+        ),
+        storage=store,
+        persist_companies=persist,
     )
-    store = storage or (RadarStorage() if persist else None)
-
-    async with httpx.AsyncClient(follow_redirects=True) as client:
-        ctx = FetchContext.create(client=client, use_cache=request.use_cache)
-        try:
-            docs, active_sources = await fetch_all_sources(
-                ctx=ctx,
-                sources=request.sources,
-                query=request.query,
-                company_filter=request.company_filter,
-                max_companies_per_source=request.max_companies_per_source,
-            )
-            run_log.sources_hit = active_sources
-            run_log.documents_fetched = len(docs)
-            run_log.documents_cached_hits = ctx.cache_hits
-            run_log.errors = ctx.errors
-            scored = await _process_documents(docs, request.region, run_log, client)
-            run_log.status = "completed"
-        except Exception as exc:
-            run_log.status = "failed"
-            run_log.errors.extend(ctx.errors)
-            run_log.errors.append(
-                # type: ignore[arg-type]
-                {"source": "pipeline", "target": "execute_scan", "message": str(exc), "retries": 0}
-            )
-            scored = []
-        finally:
-            run_log.finished_at = datetime.now(UTC).isoformat()
-
-    if store is not None and persist:
-        store.save_run(run_log, scored if run_log.status == "completed" else None)
-    return run_log, scored
 
 
 async def execute_single_company_lookup(
@@ -189,25 +230,12 @@ async def execute_single_company_lookup(
     storage: RadarStorage | None = None,
 ) -> tuple[RunLog, list[ScoredCompany]]:
     """Run a targeted lookup for one company by domain or name across public sources."""
-    run_id = f"run_{uuid.uuid4().hex[:10]}"
-    run_log = RunLog(
-        run_id=run_id,
+    return await _execute_pipeline_run(
         mode="single_company",
-        status="running",
         query=domain_or_name,
         region="US",
+        use_cache=use_cache,
+        fetch_fn=lambda ctx: fetch_single_company_sources(ctx, domain_or_name),
+        storage=storage,
+        persist_companies=False,
     )
-    async with httpx.AsyncClient(follow_redirects=True) as client:
-        ctx = FetchContext.create(client=client, use_cache=use_cache)
-        docs, sources_hit = await fetch_single_company_sources(ctx, domain_or_name)
-        run_log.sources_hit = sources_hit
-        run_log.documents_fetched = len(docs)
-        run_log.documents_cached_hits = ctx.cache_hits
-        run_log.errors = ctx.errors
-        scored = await _process_documents(docs, "US", run_log, client)
-        run_log.status = "completed"
-        run_log.finished_at = datetime.now(UTC).isoformat()
-
-    if storage is not None:
-        storage.save_run(run_log, None)
-    return run_log, scored

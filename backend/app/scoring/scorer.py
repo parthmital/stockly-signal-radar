@@ -156,7 +156,10 @@ def score_company_matches(
             )
         else:
             tier = "Hot"
-            tier_note = f"Score {total_score} >= {hot_min} with High/Very high buying signal."
+            tier_note = (
+                f"Score {total_score} meets the {hot_min} Hot threshold with a High or "
+                "Very high signal."
+            )
     elif total_score >= warm_min:
         tier = "Warm"
         tier_note = f"Score {total_score} in Warm range ({warm_min}-{hot_min})."

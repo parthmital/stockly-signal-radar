@@ -5,7 +5,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+ALLOWED_SOURCES = (
+    "greenhouse",
+    "lever",
+    "ashby",
+    "smartrecruiters",
+    "sec_edgar",
+    "google_news",
+)
 
 SignalStrength = Literal["Very high", "High", "Medium-high", "Conditional", "Low"]
 MatchType = Literal["direct", "indirect"]
@@ -144,25 +153,35 @@ class RunLog(BaseModel):
 class ScanRequest(BaseModel):
     """Request payload to start an on-demand or single-company Signal Radar scan."""
 
-    query: str = ""
-    region: str = "US"
-    company_filter: list[str] = Field(default_factory=list)
-    sources: list[str] = Field(
-        default_factory=lambda: [
-            "greenhouse",
-            "lever",
-            "ashby",
-            "smartrecruiters",
-            "sec_edgar",
-            "google_news",
-        ]
-    )
+    query: str = Field(default="", max_length=200)
+    region: str = Field(default="US", max_length=32)
+    company_filter: list[str] = Field(default_factory=list, max_length=50)
+    sources: list[str] = Field(default_factory=lambda: list(ALLOWED_SOURCES))
     use_cache: bool = True
     max_companies_per_source: int = Field(default=30, ge=1, le=100)
+
+    @field_validator("sources")
+    @classmethod
+    def validate_sources(cls, values: list[str]) -> list[str]:
+        """Accept only registered connector source identifiers."""
+        cleaned = [s.strip().lower() for s in values if s.strip()]
+        invalid = [s for s in cleaned if s not in ALLOWED_SOURCES]
+        if invalid:
+            raise ValueError(f"Unsupported source names: {', '.join(invalid)}")
+        if not cleaned:
+            raise ValueError("Select at least one public source.")
+        return cleaned
 
 
 class SingleCompanyLookupRequest(BaseModel):
     """Request payload for single-company domain/name signal lookup."""
 
-    domain_or_name: str
+    domain_or_name: str = Field(max_length=160)
     use_cache: bool = True
+
+
+class WebhookPushRequest(BaseModel):
+    """Target webhook URL for CRM sync."""
+
+    webhook_url: str = Field(default="", max_length=512)
+    tier_filter: str = Field(default="", max_length=32)

@@ -1,4 +1,4 @@
-"""Application settings and YAML configuration loaders."""
+"""Application settings, startup validation, and YAML configuration loaders."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+VALID_LLM_PROVIDERS = frozenset({"auto", "openai", "gemini", "anthropic", "ollama", "disabled"})
 
 
 class RadarSettings(BaseSettings):
@@ -39,12 +40,22 @@ class RadarSettings(BaseSettings):
     adzuna_app_id: str = Field(default="", alias="ADZUNA_APP_ID")
     adzuna_app_key: str = Field(default="", alias="ADZUNA_APP_KEY")
     radar_crm_webhook_url: str = Field(default="", alias="RADAR_CRM_WEBHOOK_URL")
+    radar_webhook_allowed_hosts: str = Field(default="", alias="RADAR_WEBHOOK_ALLOWED_HOSTS")
     request_timeout_seconds: float = 12.0
     max_concurrent_requests: int = 6
 
     def resolve_path(self, path_value: Path) -> Path:
         """Resolve relative configured paths against the repository root."""
         return path_value if path_value.is_absolute() else REPO_ROOT / path_value
+
+    @property
+    def webhook_allowed_hosts(self) -> tuple[str, ...]:
+        """Return parsed optional host allowlist for outbound CRM webhooks."""
+        return tuple(
+            host.strip().lower()
+            for host in self.radar_webhook_allowed_hosts.split(",")
+            if host.strip()
+        )
 
 
 @lru_cache(maxsize=1)
@@ -61,3 +72,21 @@ def load_yaml_config(filename: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"Expected mapping in config/{filename}")
     return data
+
+
+def validate_startup_settings(settings: RadarSettings | None = None) -> RadarSettings:
+    """Validate runtime settings and required YAML configuration files at server startup."""
+    cfg = settings or get_settings()
+    if cfg.radar_llm_provider.strip().lower() not in VALID_LLM_PROVIDERS:
+        raise ValueError(f"Unsupported RADAR_LLM_PROVIDER: {cfg.radar_llm_provider}")
+    if not (1 <= cfg.radar_port <= 65535):
+        raise ValueError(f"Invalid RADAR_PORT: {cfg.radar_port}")
+    if cfg.request_timeout_seconds <= 0 or cfg.max_concurrent_requests < 1:
+        raise ValueError("HTTP client timeout and concurrency must be positive.")
+
+    for config_name in ("signals.yaml", "icp.yaml", "sources.yaml"):
+        load_yaml_config(config_name)
+
+    cfg.resolve_path(cfg.radar_db_path).parent.mkdir(parents=True, exist_ok=True)
+    cfg.resolve_path(cfg.radar_cache_dir).mkdir(parents=True, exist_ok=True)
+    return cfg

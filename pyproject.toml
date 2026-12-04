@@ -16,11 +16,14 @@ dependencies = [
     "pyyaml>=6.0.2",
     "beautifulsoup4>=4.12.3",
     "rapidfuzz>=3.10.0",
+    "defusedxml>=0.7.1",
 ]
 
 [project.optional-dependencies]
 dev = [
     "black>=24.10.0",
+    "import-linter>=2.17",
+    "pip-audit>=2.10.1",
     "pytest>=8.3.0",
     "ruff>=0.8.0",
 ]
@@ -38,7 +41,41 @@ line-length = 100
 src = ["backend", "scripts", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "UP", "B", "SIM"]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Domain layers must not import storage or HTTP API"
+type = "forbidden"
+source_modules = [
+    "app.connectors",
+    "app.resolution",
+    "app.detection",
+    "app.scoring",
+    "app.export",
+    "app.evaluation",
+]
+forbidden_modules = [
+    "app.main",
+    "app.storage",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core pipeline layers follow strict dependency direction"
+type = "layers"
+layers = [
+    "app.main",
+    "app.pipeline_runner",
+    "app.scoring | app.evaluation | app.export",
+    "app.detection | app.resolution | app.connectors",
+    "app.models",
+    "app.config | app.security",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

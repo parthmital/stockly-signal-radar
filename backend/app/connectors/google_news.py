@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import email.utils
 import re
-import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import quote_plus
+
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from app.connectors.base import FetchContext, build_raw_document, html_to_clean_text
 from app.models import RawDocument
@@ -95,8 +97,8 @@ async def fetch_google_news_documents(
         if not isinstance(xml_text, str) or not xml_text:
             continue
         try:
-            root = ET.fromstring(xml_text)
-        except ET.ParseError:
+            root = ElementTree.fromstring(xml_text)
+        except (ElementTree.ParseError, DefusedXmlException):
             continue
 
         for item in root.findall(".//item")[:max_items]:

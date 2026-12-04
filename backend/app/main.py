@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
-from typing import Any
+import logging
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.config import get_settings, load_yaml_config
+from app.config import get_settings, load_yaml_config, validate_startup_settings
 from app.evaluation.evaluator import DEFAULT_EVAL_REPORT_PATH, run_evaluation
 from app.export.exporter import (
     export_companies_csv,
@@ -22,16 +26,52 @@ from app.models import (
     ScanRequest,
     ScoredCompany,
     SingleCompanyLookupRequest,
+    WebhookPushRequest,
 )
 from app.pipeline_runner import execute_scan, execute_single_company_lookup
 from app.storage import RadarStorage
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("signal_radar.api")
+_SCAN_LOCK = asyncio.Lock()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Validate configuration and initialize directories on application startup."""
+    validate_startup_settings()
+    yield
+
 
 app = FastAPI(
     title="Stockly Signal Radar API",
     version="0.1.0",
     description="AI-powered buying-signal intelligence for Stockly by Analytos Labs.",
+    lifespan=lifespan,
 )
 
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Apply hardened HTTP security headers on every API response."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        )
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -41,15 +81,20 @@ app.add_middleware(
         "http://127.0.0.1:4173",
     ],
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
-class WebhookPushRequest(BaseModel):
-    """Target webhook URL for CRM sync."""
+def _company_filter_params(
+    tier: str = Query(default="", max_length=32),
+    signal: str = Query(default="", max_length=80),
+    source: str = Query(default="", max_length=64),
+    search: str = Query(default="", max_length=160),
+) -> dict[str, str]:
+    return {"tier": tier, "signal": signal, "source": source, "search": search}
 
-    webhook_url: str = ""
-    tier_filter: str = ""
+
+CompanyFilters = Annotated[dict[str, str], Depends(_company_filter_params)]
 
 
 def _filter_companies(
@@ -104,9 +149,12 @@ def health_check() -> dict[str, str]:
 @app.post("/api/scans")
 async def start_scan(request: ScanRequest) -> dict[str, Any]:
     """Execute an on-demand Signal Radar scan and persist ranked companies."""
-    storage = RadarStorage()
-    run_log, companies = await execute_scan(request, storage=storage, persist=True)
-    return {"run": run_log.model_dump(), "companies": [c.model_dump() for c in companies]}
+    if _SCAN_LOCK.locked():
+        raise HTTPException(status_code=409, detail="A scan is already running.")
+    async with _SCAN_LOCK:
+        storage = RadarStorage()
+        run_log, companies = await execute_scan(request, storage=storage, persist=True)
+        return {"run": run_log.model_dump(), "companies": [c.model_dump() for c in companies]}
 
 
 @app.post("/api/lookup")
@@ -114,13 +162,16 @@ async def lookup_single_company(request: SingleCompanyLookupRequest) -> dict[str
     """Scan a single company by domain or name without overwriting the main ranked table."""
     if not request.domain_or_name.strip():
         raise HTTPException(status_code=400, detail="Company domain or name is required.")
-    storage = RadarStorage()
-    run_log, companies = await execute_single_company_lookup(
-        domain_or_name=request.domain_or_name.strip(),
-        use_cache=request.use_cache,
-        storage=storage,
-    )
-    return {"run": run_log.model_dump(), "companies": [c.model_dump() for c in companies]}
+    if _SCAN_LOCK.locked():
+        raise HTTPException(status_code=409, detail="A scan is already running.")
+    async with _SCAN_LOCK:
+        storage = RadarStorage()
+        run_log, companies = await execute_single_company_lookup(
+            domain_or_name=request.domain_or_name.strip(),
+            use_cache=request.use_cache,
+            storage=storage,
+        )
+        return {"run": run_log.model_dump(), "companies": [c.model_dump() for c in companies]}
 
 
 @app.get("/api/runs", response_model=list[RunLog])
@@ -139,15 +190,9 @@ def get_run(run_id: str) -> RunLog:
 
 
 @app.get("/api/companies", response_model=list[ScoredCompany])
-def list_companies(
-    tier: str = "",
-    signal: str = "",
-    source: str = "",
-    search: str = "",
-) -> list[ScoredCompany]:
+def list_companies(filters: CompanyFilters) -> list[ScoredCompany]:
     """Return ranked companies filtered by tier, signal ID, source, or search text."""
-    companies = RadarStorage().list_companies()
-    return _filter_companies(companies, tier=tier, signal=signal, source=source, search=search)
+    return _filter_companies(RadarStorage().list_companies(), **filters)
 
 
 @app.get("/api/companies/{company_id}", response_model=ScoredCompany)
@@ -160,20 +205,9 @@ def get_company(company_id: str) -> ScoredCompany:
 
 
 @app.get("/api/export/csv")
-def export_csv(
-    tier: str = "",
-    signal: str = "",
-    source: str = "",
-    search: str = "",
-) -> PlainTextResponse:
+def export_csv(filters: CompanyFilters) -> PlainTextResponse:
     """Export filtered ranked companies to CSV."""
-    companies = _filter_companies(
-        RadarStorage().list_companies(),
-        tier=tier,
-        signal=signal,
-        source=source,
-        search=search,
-    )
+    companies = _filter_companies(RadarStorage().list_companies(), **filters)
     csv_body = export_companies_csv(companies)
     return PlainTextResponse(
         content=csv_body,
@@ -183,20 +217,9 @@ def export_csv(
 
 
 @app.get("/api/export/json")
-def export_json(
-    tier: str = "",
-    signal: str = "",
-    source: str = "",
-    search: str = "",
-) -> PlainTextResponse:
+def export_json(filters: CompanyFilters) -> PlainTextResponse:
     """Export filtered ranked companies with full match evidence to JSON."""
-    companies = _filter_companies(
-        RadarStorage().list_companies(),
-        tier=tier,
-        signal=signal,
-        source=source,
-        search=search,
-    )
+    companies = _filter_companies(RadarStorage().list_companies(), **filters)
     json_body = export_companies_json(companies)
     return PlainTextResponse(
         content=json_body,
@@ -207,13 +230,19 @@ def export_json(
 
 @app.post("/api/export/webhook")
 async def export_webhook(payload: WebhookPushRequest) -> dict[str, Any]:
-    """Push ranked companies to a configured CRM webhook."""
+    """Push ranked companies to a validated HTTPS CRM webhook."""
     settings = get_settings()
     target = payload.webhook_url.strip() or settings.radar_crm_webhook_url
     if not target:
         raise HTTPException(status_code=400, detail="No webhook URL provided or configured.")
     companies = _filter_companies(RadarStorage().list_companies(), tier=payload.tier_filter)
-    return await push_companies_to_webhook(target, companies)
+    try:
+        return await push_companies_to_webhook(target, companies)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        logger.warning("Webhook delivery failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Webhook delivery failed.") from exc
 
 
 @app.get("/api/evaluation")

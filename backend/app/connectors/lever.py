@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
 from app.connectors.base import (
     FetchContext,
-    build_raw_document,
-    filter_boards_by_company,
+    build_board_job_document,
     filter_relevant_job_text,
+    gather_board_documents,
     html_to_clean_text,
 )
 from app.models import RawDocument
@@ -30,7 +29,6 @@ async def fetch_lever_documents(
     max_companies: int = 30,
 ) -> list[RawDocument]:
     """Fetch public Lever job postings for configured manufacturing boards."""
-    selected = filter_boards_by_company(boards, company_filter, max_companies)
 
     async def _fetch_board(board: dict[str, Any]) -> list[RawDocument]:
         slug = str(board["slug"])
@@ -58,22 +56,17 @@ async def fetch_lever_documents(
             cats = job.get("categories") or {}
             loc_name = str(cats.get("location", "")) if isinstance(cats, dict) else ""
             docs.append(
-                build_raw_document(
+                build_board_job_document(
                     source_name="lever",
-                    unique_key=f"{slug}:{job.get('id')}",
-                    source_type="job_posting",
-                    company_name=str(board.get("name", slug)),
-                    company_domain=str(board.get("domain", "")),
+                    board=board,
+                    job_id=job.get("id"),
                     title=title,
                     body_text=body_text,
                     source_url=str(job.get("hostedUrl", f"https://jobs.lever.co/{slug}")),
-                    location=loc_name or str(board.get("location", "")),
+                    location=loc_name,
                     published_at=_epoch_ms_to_date(job.get("createdAt")),
-                    naics_code=str(board.get("naics", "")),
-                    employee_estimate=board.get("employees"),
                 )
             )
         return docs
 
-    batches = await asyncio.gather(*[_fetch_board(b) for b in selected])
-    return [doc for batch in batches for doc in batch]
+    return await gather_board_documents(boards, company_filter, max_companies, _fetch_board)

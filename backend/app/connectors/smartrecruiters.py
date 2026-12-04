@@ -7,9 +7,9 @@ from typing import Any
 
 from app.connectors.base import (
     FetchContext,
-    build_raw_document,
-    filter_boards_by_company,
+    build_board_job_document,
     filter_relevant_job_text,
+    gather_board_documents,
     html_to_clean_text,
 )
 from app.models import RawDocument
@@ -23,7 +23,6 @@ async def fetch_smartrecruiters_documents(
     max_companies: int = 20,
 ) -> list[RawDocument]:
     """Fetch public SmartRecruiters postings and full job descriptions."""
-    selected = filter_boards_by_company(boards, company_filter, max_companies)
 
     async def _fetch_board(board: dict[str, Any]) -> list[RawDocument]:
         slug = str(board["slug"])
@@ -70,23 +69,19 @@ async def fetch_smartrecruiters_documents(
             posting_url = str(
                 detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{slug}/{pid}"
             )
-            return build_raw_document(
+            return build_board_job_document(
                 source_name="smartrecruiters",
-                unique_key=f"{slug}:{pid}",
-                source_type="job_posting",
-                company_name=company_name,
-                company_domain=str(board.get("domain", "")),
+                board=board,
+                job_id=pid,
                 title=str(item.get("name", "")).strip(),
                 body_text=body_text,
                 source_url=posting_url,
-                location=loc_str or str(board.get("location", "")),
+                location=loc_str,
                 published_at=released,
-                naics_code=str(board.get("naics", "")),
-                employee_estimate=board.get("employees"),
+                company_name_override=company_name,
             )
 
         docs = await asyncio.gather(*[_fetch_detail(it) for it in relevant_items[:15]])
         return [d for d in docs if d is not None]
 
-    batches = await asyncio.gather(*[_fetch_board(b) for b in selected])
-    return [doc for batch in batches for doc in batch]
+    return await gather_board_documents(boards, company_filter, max_companies, _fetch_board)

@@ -6,14 +6,19 @@ import asyncio
 import hashlib
 import html
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup
 
 from app.config import get_settings
 from app.models import RawDocument, RunError
+from app.security import sanitize_http_url, sanitize_slug_segment, scrub_sensitive_text
+
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 
 def html_to_clean_text(html_or_text: str) -> str:
@@ -57,8 +62,9 @@ class FetchContext:
         )
 
     def _cache_path(self, source_name: str, cache_key: str) -> Path:
-        digest = hashlib.sha1(cache_key.encode("utf-8")).hexdigest()[:16]
-        folder = self.cache_dir / source_name
+        safe_source = sanitize_slug_segment(source_name, fallback="source")
+        digest = hashlib.sha256(cache_key.encode("utf-8")).hexdigest()[:16]
+        folder = self.cache_dir / safe_source
         folder.mkdir(parents=True, exist_ok=True)
         return folder / f"{digest}.json"
 
@@ -70,7 +76,7 @@ class FetchContext:
         expect_json: bool = True,
         max_retries: int = 2,
     ) -> dict | list | str | None:
-        """Fetch URL with disk caching and bounded exponential-backoff retries."""
+        """Fetch URL with disk caching, size cap, and bounded exponential-backoff retries."""
         cache_file = self._cache_path(source_name, url)
         if self.use_cache and cache_file.exists():
             try:
@@ -94,6 +100,8 @@ class FetchContext:
                         await asyncio.sleep(0.8 * (2**attempt))
                         continue
                     resp.raise_for_status()
+                    if len(resp.content) > MAX_RESPONSE_BYTES:
+                        raise ValueError("Upstream response exceeded maximum allowed size.")
                     payload = resp.json() if expect_json else resp.text
                     cache_file.write_text(
                         json.dumps({"url": url, "payload": payload}),
@@ -108,8 +116,8 @@ class FetchContext:
                     self.errors.append(
                         RunError(
                             source=source_name,
-                            target=url,
-                            message=str(exc),
+                            target=scrub_sensitive_text(url),
+                            message=scrub_sensitive_text(str(exc)),
                             retries=retries_used,
                         )
                     )
@@ -118,10 +126,10 @@ class FetchContext:
 
 
 def filter_boards_by_company(
-    boards: list[dict],
+    boards: list[dict[str, Any]],
     company_filter: list[str] | None,
     max_companies: int,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Select boards matching an optional company name, slug, or domain filter."""
     filters = [f.lower() for f in (company_filter or []) if f.strip()]
     if not filters:
@@ -137,6 +145,18 @@ def filter_boards_by_company(
         )
     ]
     return selected[:max_companies]
+
+
+async def gather_board_documents(
+    boards: list[dict[str, Any]],
+    company_filter: list[str] | None,
+    max_companies: int,
+    fetcher: Callable[[dict[str, Any]], Awaitable[list[RawDocument]]],
+) -> list[RawDocument]:
+    """Select matching boards, run async board fetchers concurrently, and flatten documents."""
+    selected = filter_boards_by_company(boards, company_filter, max_companies)
+    batches = await asyncio.gather(*(fetcher(board) for board in selected))
+    return [doc for batch in batches for doc in batch]
 
 
 def filter_relevant_job_text(title: str, body: str, query: str = "") -> bool:
@@ -171,15 +191,14 @@ def filter_relevant_job_text(title: str, body: str, query: str = "") -> bool:
         "continuous improvement",
         "lean",
         "quality",
-        "buyer",
         "sourcing",
     )
     return any(k in t for k in title_hits)
 
 
 def make_doc_id(source_name: str, unique_key: str) -> str:
-    """Create a stable deterministic document ID."""
-    digest = hashlib.sha1(f"{source_name}:{unique_key}".encode()).hexdigest()[:14]
+    """Create a stable deterministic document ID using SHA-256."""
+    digest = hashlib.sha256(f"{source_name}:{unique_key}".encode()).hexdigest()[:14]
     return f"doc_{digest}"
 
 
@@ -198,7 +217,7 @@ def build_raw_document(
     sic_code: str = "",
     employee_estimate: int | None = None,
 ) -> RawDocument:
-    """Construct a validated RawDocument instance."""
+    """Construct a validated RawDocument instance with sanitized external URL."""
     return RawDocument(
         doc_id=make_doc_id(source_name, unique_key),
         source_name=source_name,
@@ -207,10 +226,39 @@ def build_raw_document(
         company_domain=company_domain,
         title=title,
         body_text=body_text,
-        source_url=source_url,
+        source_url=sanitize_http_url(source_url),
         location=location,
         published_at=published_at,
         naics_code=naics_code,
         sic_code=sic_code,
         employee_estimate=employee_estimate,
+    )
+
+
+def build_board_job_document(
+    source_name: str,
+    board: dict[str, Any],
+    job_id: Any,
+    title: str,
+    body_text: str,
+    source_url: str,
+    location: str = "",
+    published_at: str = "",
+    company_name_override: str = "",
+) -> RawDocument:
+    """Build a RawDocument from normalized ATS board metadata and job posting fields."""
+    slug = str(board["slug"])
+    return build_raw_document(
+        source_name=source_name,
+        unique_key=f"{slug}:{job_id}",
+        source_type="job_posting",
+        company_name=company_name_override or str(board.get("name", slug)),
+        company_domain=str(board.get("domain", "")),
+        title=title,
+        body_text=body_text,
+        source_url=source_url,
+        location=location or str(board.get("location", "")),
+        published_at=published_at,
+        naics_code=str(board.get("naics", "")),
+        employee_estimate=board.get("employees"),
     )

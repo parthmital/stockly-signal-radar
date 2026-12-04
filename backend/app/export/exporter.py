@@ -1,4 +1,4 @@
-"""CSV and JSON exporters with spreadsheet formula-injection sanitization."""
+"""CSV and JSON exporters with formula-injection sanitization and SSRF-safe webhook push."""
 
 from __future__ import annotations
 
@@ -9,15 +9,21 @@ from typing import Any
 
 import httpx
 
+from app.config import get_settings
 from app.models import ScoredCompany
+from app.security import validate_webhook_url
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def sanitize_csv_cell(value: Any) -> str:
     """Neutralize spreadsheet formula-injection prefixes on untrusted string cells."""
     text = str(value) if value is not None else ""
-    if text and text[0] in _FORMULA_PREFIXES:
+    stripped = text.lstrip(" \t\r\n")
+    starts_formula = text and (
+        text[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in ("=", "+", "-", "@"))
+    )
+    if starts_formula:
         return "'" + text
     return text
 
@@ -81,15 +87,18 @@ async def push_companies_to_webhook(
     webhook_url: str,
     companies: list[ScoredCompany],
 ) -> dict[str, Any]:
-    """Push ranked companies to a configured CRM or automation webhook."""
-    if not webhook_url:
-        raise ValueError("Webhook URL is required.")
+    """Push ranked companies to a validated HTTPS CRM or automation webhook."""
+    settings = get_settings()
+    validated_url = validate_webhook_url(
+        webhook_url,
+        allowed_hosts=settings.webhook_allowed_hosts,
+    )
     payload = {
         "source": "stockly-signal-radar",
         "count": len(companies),
         "companies": [co.model_dump() for co in companies],
     }
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(webhook_url, json=payload, timeout=15.0)
+    async with httpx.AsyncClient(follow_redirects=False) as client:
+        resp = await client.post(validated_url, json=payload, timeout=15.0)
         resp.raise_for_status()
         return {"status_code": resp.status_code, "pushed_count": len(companies)}

@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
-
 from app.detection.quote_verifier import extract_sentence_for_span, verify_quote_in_source
-from app.detection.signal_catalog import SignalCatalog, SignalDefinition, get_signal_catalog
+from app.detection.signal_catalog import (
+    SignalCatalog,
+    build_match_id,
+    get_signal_catalog,
+    has_negative_exclusion,
+)
 from app.models import RawDocument, SignalMatch
-
-
-def _has_negative_exclusion(signal: SignalDefinition, window_text: str) -> bool:
-    return any(excl.search(window_text) for excl in signal.negative_exclusions)
-
-
-def _make_match_id(doc_id: str, signal_id: str, match_type: str, quote: str) -> str:
-    digest = hashlib.sha1(f"{doc_id}|{signal_id}|{match_type}|{quote}".encode()).hexdigest()[:12]
-    return f"m_{digest}"
 
 
 def detect_direct_signals(
@@ -35,14 +29,14 @@ def detect_direct_signals(
             if not found:
                 continue
             quote = extract_sentence_for_span(searchable, found.start(), found.end())
-            if _has_negative_exclusion(signal, quote):
+            if has_negative_exclusion(signal, quote):
                 continue
             verified_quote = verify_quote_in_source(quote, searchable)
             if not verified_quote:
                 continue
             matches.append(
                 SignalMatch(
-                    match_id=_make_match_id(doc.doc_id, signal.id, "direct", verified_quote),
+                    match_id=build_match_id(doc.doc_id, signal.id, "direct", verified_quote),
                     company=doc.company_name,
                     canonical_company=canonical_company,
                     domain=domain,
