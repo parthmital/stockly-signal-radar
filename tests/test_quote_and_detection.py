@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,8 +41,12 @@ def test_quote_verifier_rejects_fabricated_quote() -> None:
 
 
 @pytest.mark.anyio
-async def test_direct_and_indirect_signal_detection() -> None:
+async def test_direct_and_indirect_signal_detection(monkeypatch) -> None:
     """Direct Kanban and indirect hot-list signals yield verbatim quotes, blocking Jira."""
+    monkeypatch.setattr(
+        "app.detection.indirect_detector.get_settings",
+        lambda: SimpleNamespace(radar_llm_provider="disabled"),
+    )
     doc = _make_doc(
         "d1",
         "Materials Planner",
@@ -62,8 +67,12 @@ async def test_direct_and_indirect_signal_detection() -> None:
 
 
 @pytest.mark.anyio
-async def test_negative_exclusions_block_software_kanban_and_labor_shortage() -> None:
+async def test_negative_exclusions_block_software_kanban_and_labor_shortage(monkeypatch) -> None:
     """Software Jira Kanban and labor shortage must not trigger manufacturing signals."""
+    monkeypatch.setattr(
+        "app.detection.indirect_detector.get_settings",
+        lambda: SimpleNamespace(radar_llm_provider="disabled"),
+    )
     doc = _make_doc(
         "d2",
         "Engineering Lead",

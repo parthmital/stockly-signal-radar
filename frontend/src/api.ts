@@ -121,6 +121,7 @@ const MODE_LABELS: Record<string, string> = {
 	"llm:openai": "OpenAI Classifier",
 	"llm:gemini": "Gemini Classifier",
 	"llm:anthropic": "Anthropic Classifier",
+	"llm:deepseek": "DeepSeek Classifier",
 	"llm:ollama": "Ollama Local Model",
 };
 

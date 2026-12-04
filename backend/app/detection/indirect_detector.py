@@ -1,6 +1,6 @@
 """Hybrid indirect buying-signal detector.
 
-Supports pluggable LLM classifiers (OpenAI, Gemini, Anthropic, Ollama) with
+Supports pluggable LLM classifiers (OpenAI, Gemini, Anthropic, DeepSeek, Ollama) with
 strict word-for-word quote verification, plus a deterministic contextual
 semantic-frame fallback and a cross-posting pattern detector.
 """
@@ -37,8 +37,14 @@ SYSTEM_PROMPT = """You are Signal Radar, a GTM analyst for manufacturing.
 - You always return structured output
 
 Return JSON with key "matches": a list of objects with fields:
-signal_id, match_type ("indirect"), evidence_quote (MUST appear word-for-word in the document),
+signal_id, match_type ("indirect"),
+evidence_quote (MUST appear word-for-word as a complete sentence or clause in the document),
 confidence (0.0 to 1.0), reason (one concise sentence).
+Rules:
+- Only report ACTIVE or CURRENT operational pain; ignore past-tense or resolved problems
+  (e.g., "eliminated", "used to", "turnaround completed").
+- Ignore software/IT Agile Kanban, sprint planning, and HR/labor/staffing shortages.
+- Never repeat signal IDs listed under "Already matched directly".
 If no indirect buying signals exist, return {"matches": []}.
 """
 
@@ -47,6 +53,7 @@ _PRICE_PER_1M: dict[str, tuple[float, float]] = {
     "openai": (0.15, 0.60),
     "gemini": (0.10, 0.40),
     "anthropic": (0.80, 4.00),
+    "deepseek": (0.30, 1.20),
     "ollama": (0.0, 0.0),
 }
 
@@ -73,6 +80,8 @@ def resolve_llm_provider(settings: RadarSettings | None = None) -> str:
         return "gemini"
     if choice == "anthropic" and cfg.anthropic_api_key:
         return "anthropic"
+    if choice == "deepseek" and getattr(cfg, "deepseek_api_key", ""):
+        return "deepseek"
     if choice == "ollama":
         return "ollama"
     if choice == "auto":
@@ -82,6 +91,8 @@ def resolve_llm_provider(settings: RadarSettings | None = None) -> str:
             return "gemini"
         if cfg.anthropic_api_key:
             return "anthropic"
+        if getattr(cfg, "deepseek_api_key", ""):
+            return "deepseek"
     return "semantic_frame_fallback"
 
 
@@ -146,12 +157,25 @@ def _detect_indirect_with_frames(
     return matches
 
 
-def _build_llm_user_prompt(doc: RawDocument, catalog: SignalCatalog) -> str:
-    signal_lines = "\n".join(f"- {s.id} ({s.strength}): {s.name}" for s in catalog.signals)
+def _build_llm_user_prompt(
+    doc: RawDocument,
+    catalog: SignalCatalog,
+    exclude_signal_ids: set[str] | None = None,
+) -> str:
+    excluded = exclude_signal_ids or set()
+    signal_lines: list[str] = []
+    for s in catalog.signals:
+        if s.id in excluded:
+            continue
+        hints = "; ".join(dict.fromkeys(f.reason.rstrip(".") for f in s.indirect_frames[:2]))
+        hint_suffix = f" [Examples: {hints}]" if hints else ""
+        signal_lines.append(f"- {s.id} ({s.strength}): {s.name}{hint_suffix}")
+    already_matched = ", ".join(sorted(excluded)) if excluded else "none"
     excerpt = f"{doc.title}\n{doc.body_text[:4500]}"
     return (
         f"Company: {doc.company_name}\nSource: {doc.source_type}\n"
-        f"Catalog signals:\n{signal_lines}\n\n"
+        f"Already matched directly (do not repeat): {already_matched}\n"
+        f"Candidate signals:\n" + "\n".join(signal_lines) + "\n\n"
         f"Document text:\n{excerpt}"
     )
 
@@ -170,26 +194,39 @@ async def _call_llm_classifier(
     doc: RawDocument,
     catalog: SignalCatalog,
     usage: LlmUsageStats,
+    exclude_signal_ids: set[str] | None = None,
 ) -> list[dict]:
-    user_prompt = _build_llm_user_prompt(doc, catalog)
+    user_prompt = _build_llm_user_prompt(doc, catalog, exclude_signal_ids)
     raw_content = "{}"
     in_tok = 0
     out_tok = 0
 
-    if provider == "openai":
-        model = settings.radar_llm_model or "gpt-4o-mini"
+    if provider in ("openai", "deepseek"):
+        is_deepseek = provider == "deepseek"
+        url = (
+            "https://api.deepseek.com/chat/completions"
+            if is_deepseek
+            else "https://api.openai.com/v1/chat/completions"
+        )
+        api_key = settings.deepseek_api_key if is_deepseek else settings.openai_api_key
+        model = settings.radar_llm_model or ("deepseek-flash" if is_deepseek else "gpt-4o-mini")
+        body: dict[str, object] = {
+            "model": model,
+            "temperature": 0.1,
+            "max_tokens": 900,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if is_deepseek:
+            # Disable default high-effort CoT so high-throughput classification stays fast.
+            body["thinking"] = {"type": "disabled"}
         resp = await client.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-            json={
-                "model": model,
-                "temperature": 0.1,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_prompt},
-                ],
-            },
+            url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            json=body,
             timeout=25.0,
         )
         resp.raise_for_status()
@@ -307,7 +344,7 @@ async def detect_indirect_signals(
     http = client or httpx.AsyncClient()
     try:
         candidates = await _call_llm_classifier(
-            http, provider, settings, doc, active_catalog, usage
+            http, provider, settings, doc, active_catalog, usage, exclude_signal_ids
         )
     except Exception as exc:
         logger.warning(
@@ -361,9 +398,11 @@ async def detect_indirect_signals(
 
 
 _RELEVANCE_RE = re.compile(
-    r"\b(?:inventory|supply\s+chain|material|planner|planning|procurement|purchasing|"
-    r"buyer|mrp|erp|kanban|pfep|shortage|stockout|expedit|scheduler|warehouse|supplier|"
-    r"vendor|production|manufacturing|working\s+capital|safety\s+stock|lead\s+time)\b",
+    r"\b(?:inventory|supply\s+chain|materials?|planners?|planning|procurement|purchasing|"
+    r"buyers?|mrp|erp|kanban|pfep|shortages?|stockouts?|expedit\w*|schedulers?|warehouses?|"
+    r"suppliers?|vendors?|production|manufacturing|assembly|replenishment|downtime|"
+    r"working\s+capital|cash\s+flow|safety\s+stock|lead\s+times?|clear-to-build|"
+    r"work\s+orders?|build\s+plans?|freight)\b",
     re.IGNORECASE,
 )
 

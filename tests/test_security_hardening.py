@@ -14,7 +14,11 @@ from app import main as api_main
 from app.connectors.base import FetchContext, build_raw_document
 from app.connectors.google_news import fetch_google_news_documents
 from app.connectors.sec_edgar import fetch_sec_edgar_documents
-from app.detection.indirect_detector import LlmUsageStats, detect_indirect_signals
+from app.detection.indirect_detector import (
+    LlmUsageStats,
+    detect_indirect_signals,
+    resolve_llm_provider,
+)
 from app.export.exporter import sanitize_csv_cell
 from app.models import RawDocument
 from app.security import sanitize_http_url, scrub_sensitive_text, validate_webhook_url
@@ -154,6 +158,7 @@ async def test_gemini_uses_header_auth_and_scrubs_secrets(monkeypatch) -> None:
         openai_api_key="",
         gemini_api_key="AIzaFakeTestKeyForHeaderCheckOnly12345",
         anthropic_api_key="",
+        deepseek_api_key="",
         ollama_base_url="http://127.0.0.1:11434",
     )
     monkeypatch.setattr("app.detection.indirect_detector.get_settings", lambda: fake_settings)
@@ -192,6 +197,95 @@ async def test_gemini_uses_header_auth_and_scrubs_secrets(monkeypatch) -> None:
     redacted = scrub_sensitive_text("GET https://api.example.com?key=secret123 Bearer tok_abc")
     assert "secret123" not in redacted
     assert "tok_abc" not in redacted
+
+
+@pytest.mark.anyio
+async def test_deepseek_flash_auto_resolution_bearer_auth_and_usage(monkeypatch) -> None:
+    """DeepSeek provider auto-resolves from DEEPSEEK_API_KEY and calls deepseek-flash."""
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "model": "deepseek-flash",
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "matches": [
+                                        {
+                                            "signal_id": "manual_daily_shortage_reports",
+                                            "match_type": "indirect",
+                                            "evidence_quote": (
+                                                "Planners reconcile spreadsheets before "
+                                                "every morning shift."
+                                            ),
+                                            "confidence": 0.88,
+                                            "reason": "Manual daily spreadsheet reconciliation.",
+                                        }
+                                    ]
+                                }
+                            )
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 35},
+            },
+        )
+
+    fake_settings = SimpleNamespace(
+        radar_llm_provider="auto",
+        radar_llm_model="",
+        openai_api_key="",
+        gemini_api_key="",
+        anthropic_api_key="",
+        deepseek_api_key="sk-fake-deepseek-test-key",
+        ollama_base_url="http://127.0.0.1:11434",
+    )
+    assert resolve_llm_provider(fake_settings) == "deepseek"
+    monkeypatch.setattr("app.detection.indirect_detector.get_settings", lambda: fake_settings)
+
+    doc = RawDocument(
+        doc_id="doc_ds_1",
+        source_name="greenhouse",
+        source_type="job_posting",
+        company_name="Acme Mfg",
+        company_domain="acme.example",
+        title="Materials Planner",
+        body_text=(
+            "Manage inventory supply chain MRP scheduling across manufacturing warehouse sites. "
+            "Planners reconcile spreadsheets before every morning shift."
+        ),
+        source_url="https://example.com/job",
+        naics_code="332710",
+    )
+    usage = LlmUsageStats()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        matches = await detect_indirect_signals(
+            doc=doc,
+            canonical_company="Acme Mfg",
+            domain="acme.example",
+            exclude_signal_ids=set(),
+            usage=usage,
+            client=client,
+        )
+
+    assert len(captured) == 1
+    req = captured[0]
+    assert str(req.url) == "https://api.deepseek.com/chat/completions"
+    assert req.headers.get("authorization") == "Bearer sk-fake-deepseek-test-key"
+    body = json.loads(req.content.decode("utf-8"))
+    assert body["model"] == "deepseek-flash"
+    assert body["thinking"] == {"type": "disabled"}
+    assert body["response_format"] == {"type": "json_object"}
+    assert usage.mode == "llm:deepseek"
+    assert usage.tokens_input == 120
+    assert usage.tokens_output == 35
+    assert usage.cost_usd > 0
+    assert len(matches) == 1
 
 
 def test_csv_sanitization_blocks_leading_whitespace_and_newline_formulas() -> None:

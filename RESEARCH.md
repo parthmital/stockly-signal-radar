@@ -66,3 +66,17 @@ Last verified: 2026-12-04.
   **Decision:** Adopt React 19, Vite 8, TypeScript, Radix UI primitives, Lucide icons, and CSS `light-dark()` with `prefers-color-scheme` and `forced-colors` support.
   **Sources:**
 - Modern Web Guidance CLI guides retrieved 2026-12-03 and 2026-12-04.
+
+## DeepSeek V4.1 Flash Indirect Classifier Integration (2026-12-04)
+
+**Brief:** Support `DEEPSEEK_API_KEY` using the DeepSeek V4.1 Flash (`DeepSeek-V4.1-Flash-1017`) model with JSON mode and bounded latency.
+**Scope:** Checked Artificial Analysis model benchmarks and official DeepSeek API docs (`pricing`, `json_mode`, `thinking_mode`, quickstart) on 2026-12-04.
+**Findings:**
+
+- Official DeepSeek API serves `DeepSeek-V4.1-Flash-1017` under the `deepseek-flash` model ID at `https://api.deepseek.com/chat/completions` (OpenAI-compatible Bearer auth).
+- Peak pricing is `$0.30` per 1M cache-miss input tokens (`$0.006` cache hit) and `$1.20` per 1M output tokens (off-peak is 50% lower).
+- `deepseek-flash` enables high-effort thinking mode by default (40.02s median TTFT at Max effort on Artificial Analysis), which exceeds fast classification latency budgets unless `"thinking": {"type": "disabled"}` is passed.
+  **Decision:** Adapt the OpenAI-compatible path in `backend/app/detection/indirect_detector.py` to support `deepseek` (`deepseek-flash`, non-thinking JSON mode, `_PRICE_PER_1M["deepseek"] = (0.30, 1.20)`) and auto-select it when `DEEPSEEK_API_KEY` is configured.
+  **Sources:**
+- DeepSeek API Docs (`https://api-docs.deepseek.com/`, `/quick_start/pricing`, `/guides/json_mode`, `/guides/thinking_mode`, opened 2026-12-04).
+- Artificial Analysis (`https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017`, opened 2026-12-04).

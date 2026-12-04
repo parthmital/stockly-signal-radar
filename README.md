@@ -91,7 +91,7 @@ Implemented in `backend/app/scoring/scorer.py` and configured in `config/icp.yam
 ## Cost Per 100 Documents
 
 - **Default zero-key mode (`semantic_frame_fallback`)**: Measured `$0.0000` per 100 documents in `exports/sample_run_log.json`.
-- **Optional LLM indirect classifier (`openai` / `gemini` / `anthropic`)**: Pre-filtering skips non-supply-chain roles before LLM calls (~15-25% pass `_is_supply_chain_relevant`). At ~1,200 input tokens and ~180 output tokens per screened document, estimated API cost is `$0.004` to `$0.007` per 100 fetched documents.
+- **Optional LLM indirect classifier (`openai` / `gemini` / `anthropic` / `deepseek`)**: Pre-filtering skips non-supply-chain roles before LLM calls (~15-25% pass `_is_supply_chain_relevant`). At ~1,200 input tokens and ~180 output tokens per screened document, estimated API cost is `$0.004` to `$0.007` per 100 fetched documents.
 
 ## Sample Run and Evaluation
 
@@ -139,24 +139,26 @@ Example request and response (`POST /api/lookup`):
 - `scripts/run_sample_scan.py`: Executes a live scan and commits CSV/JSON exports.
 - `scripts/run_evaluation.py`: Evaluates detection precision/recall against `data/eval/labeled_documents.json`.
 - `scripts/capture_screenshots.mjs`: Captures viewport-only screenshots across `375px`, `768px`, and `1440px` in light and dark themes.
+- `scripts/record_demo_video.mjs`: Automates full-stack startup and records an end-to-end WebM product walkthrough video in `.agent-local/output/recordings/`.
 
 ## Environment Variables
 
-| Variable                      | Required | Format / Example                                              | Default                  | Purpose                                           | Security Notes                     |
-| ----------------------------- | -------- | ------------------------------------------------------------- | ------------------------ | ------------------------------------------------- | ---------------------------------- |
-| `RADAR_HOST`                  | No       | IPv4 / hostname (`127.0.0.1`)                                 | `127.0.0.1`              | FastAPI bind host                                 | Bind loopback unless authenticated |
-| `RADAR_PORT`                  | No       | Integer port (`8000`)                                         | `8000`                   | FastAPI listen port                               | Must be 1 to 65535                 |
-| `RADAR_DB_PATH`               | No       | Relative or absolute path (`data/radar.db`)                   | `data/radar.db`          | SQLite database file path                         | Git-ignored runtime state          |
-| `RADAR_CACHE_DIR`             | No       | Directory path (`data/cache`)                                 | `data/cache`             | Raw document JSON cache folder                    | Git-ignored runtime state          |
-| `RADAR_SEC_USER_AGENT`        | No       | `AppName email@domain.example`                                | Example string           | Descriptive User-Agent required by SEC EDGAR      | Required by SEC fair access        |
-| `RADAR_LLM_PROVIDER`          | No       | `auto`, `openai`, `gemini`, `anthropic`, `ollama`, `disabled` | `auto`                   | Select indirect classifier backend                | Validated at startup               |
-| `RADAR_LLM_MODEL`             | No       | Model ID string                                               | Empty                    | Optional model override for selected LLM provider | None                               |
-| `OPENAI_API_KEY`              | No       | Secret API key                                                | Empty                    | Enables OpenAI indirect classifier                | Store only in `.env`               |
-| `GEMINI_API_KEY`              | No       | Secret API key                                                | Empty                    | Enables Gemini indirect classifier                | Sent via `x-goog-api-key` header   |
-| `ANTHROPIC_API_KEY`           | No       | Secret API key                                                | Empty                    | Enables Anthropic indirect classifier             | Store only in `.env`               |
-| `OLLAMA_BASE_URL`             | No       | HTTP URL (`http://127.0.0.1:11434`)                           | `http://127.0.0.1:11434` | Local Ollama endpoint                             | Localhost only by default          |
-| `RADAR_CRM_WEBHOOK_URL`       | No       | `https://hooks.example.com/radar`                             | Empty                    | Default target URL for `POST /api/export/webhook` | HTTPS only, SSRF-validated         |
-| `RADAR_WEBHOOK_ALLOWED_HOSTS` | No       | Comma-separated domains (`hooks.slack.com`)                   | Empty                    | Restricts webhook targets to approved hostnames   | Recommended in shared hosting      |
+| Variable                      | Required | Format / Example                                                          | Default                  | Purpose                                           | Security Notes                     |
+| ----------------------------- | -------- | ------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------- | ---------------------------------- |
+| `RADAR_HOST`                  | No       | IPv4 / hostname (`127.0.0.1`)                                             | `127.0.0.1`              | FastAPI bind host                                 | Bind loopback unless authenticated |
+| `RADAR_PORT`                  | No       | Integer port (`8000`)                                                     | `8000`                   | FastAPI listen port                               | Must be 1 to 65535                 |
+| `RADAR_DB_PATH`               | No       | Relative or absolute path (`data/radar.db`)                               | `data/radar.db`          | SQLite database file path                         | Git-ignored runtime state          |
+| `RADAR_CACHE_DIR`             | No       | Directory path (`data/cache`)                                             | `data/cache`             | Raw document JSON cache folder                    | Git-ignored runtime state          |
+| `RADAR_SEC_USER_AGENT`        | No       | `AppName email@domain.example`                                            | Example string           | Descriptive User-Agent required by SEC EDGAR      | Required by SEC fair access        |
+| `RADAR_LLM_PROVIDER`          | No       | `auto`, `openai`, `gemini`, `anthropic`, `deepseek`, `ollama`, `disabled` | `auto`                   | Select indirect classifier backend                | Validated at startup               |
+| `RADAR_LLM_MODEL`             | No       | Model ID string                                                           | Empty                    | Optional model override for selected LLM provider | None                               |
+| `OPENAI_API_KEY`              | No       | Secret API key                                                            | Empty                    | Enables OpenAI indirect classifier                | Store only in `.env`               |
+| `GEMINI_API_KEY`              | No       | Secret API key                                                            | Empty                    | Enables Gemini indirect classifier                | Sent via `x-goog-api-key` header   |
+| `ANTHROPIC_API_KEY`           | No       | Secret API key                                                            | Empty                    | Enables Anthropic indirect classifier             | Store only in `.env`               |
+| `DEEPSEEK_API_KEY`            | No       | Secret API key                                                            | Empty                    | Enables DeepSeek V4.1 Flash indirect classifier   | Store only in `.env`               |
+| `OLLAMA_BASE_URL`             | No       | HTTP URL (`http://127.0.0.1:11434`)                                       | `http://127.0.0.1:11434` | Local Ollama endpoint                             | Localhost only by default          |
+| `RADAR_CRM_WEBHOOK_URL`       | No       | `https://hooks.example.com/radar`                                         | Empty                    | Default target URL for `POST /api/export/webhook` | HTTPS only, SSRF-validated         |
+| `RADAR_WEBHOOK_ALLOWED_HOSTS` | No       | Comma-separated domains (`hooks.slack.com`)                               | Empty                    | Restricts webhook targets to approved hostnames   | Recommended in shared hosting      |
 
 ## Troubleshooting
 

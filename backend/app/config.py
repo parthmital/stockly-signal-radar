@@ -11,7 +11,9 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-VALID_LLM_PROVIDERS = frozenset({"auto", "openai", "gemini", "anthropic", "ollama", "disabled"})
+VALID_LLM_PROVIDERS = frozenset(
+    {"auto", "openai", "gemini", "anthropic", "deepseek", "ollama", "disabled"}
+)
 
 
 class RadarSettings(BaseSettings):
@@ -36,6 +38,7 @@ class RadarSettings(BaseSettings):
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
+    deepseek_api_key: str = Field(default="", alias="DEEPSEEK_API_KEY")
     ollama_base_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_BASE_URL")
     adzuna_app_id: str = Field(default="", alias="ADZUNA_APP_ID")
     adzuna_app_key: str = Field(default="", alias="ADZUNA_APP_KEY")

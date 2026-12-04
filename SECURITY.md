@@ -11,7 +11,7 @@ Report security issues directly to the repository owner before opening a public 
 
 - **Untrusted external feeds**: Greenhouse, Lever, Ashby, SmartRecruiters, SEC EDGAR, and Google News RSS payloads are external inputs that could carry XSS payloads, `javascript:` links, XML entity bombs, or spreadsheet formula injections (`=cmd`, `+`, `-`, `@`).
 - **SSRF on CRM webhooks**: `POST /api/export/webhook` sends outbound POST requests based on configured or caller-supplied `webhook_url` values.
-- **API keys and credentials**: Optional LLM keys (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) and `RADAR_CRM_WEBHOOK_URL` live only in `.env` (Git-ignored) and must never appear in URLs, client bundles, or logs.
+- **API keys and credentials**: Optional LLM keys (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`) and `RADAR_CRM_WEBHOOK_URL` live only in `.env` (Git-ignored) and must never appear in URLs, client bundles, or logs.
 
 ## Controls
 

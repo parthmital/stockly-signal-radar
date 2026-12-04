@@ -52,7 +52,7 @@ Public APIs (ATS, SEC EDGAR, Google News)
 ## Decisions
 
 - Modular monolith with SQLite over microservices and Postgres: single-command `npm run dev` local startup with zero external database setup. See `RESEARCH.md`.
-- Hybrid direct regex plus optional LLM and semantic-frame fallback: runs reproducibly with zero API keys while supporting OpenAI, Gemini, Anthropic, or Ollama when configured.
+- Hybrid direct regex plus optional LLM and semantic-frame fallback: runs reproducibly with zero API keys while supporting OpenAI, Gemini, Anthropic, DeepSeek, or Ollama when configured.
 
 ## Allowed Duplication
 
