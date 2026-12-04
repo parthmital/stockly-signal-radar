@@ -91,7 +91,7 @@ Implemented in `backend/app/scoring/scorer.py` and configured in `config/icp.yam
 ## Cost Per 100 Documents
 
 - **Default zero-key mode (`semantic_frame_fallback`)**: Measured `$0.0000` per 100 documents in `exports/sample_run_log.json`.
-- **Optional LLM indirect classifier (`openai` / `gemini` / `anthropic` / `deepseek`)**: Pre-filtering skips non-supply-chain roles before LLM calls (~15-25% pass `_is_supply_chain_relevant`). At ~1,200 input tokens and ~180 output tokens per screened document, estimated API cost is `$0.004` to `$0.007` per 100 fetched documents.
+- **Optional LLM indirect classifier (`openai` / `gemini` / `anthropic` / `deepseek` / `ollama`)**: Pre-filtering skips non-supply-chain roles before LLM calls (~15-25% pass `_is_supply_chain_relevant`). For cloud providers at ~1,200 input tokens and ~180 output tokens per screened document, estimated API cost is `$0.004` to `$0.007` per 100 fetched documents.
 
 ## Sample Run and Evaluation
 
@@ -139,7 +139,7 @@ Example request and response (`POST /api/lookup`):
 - `scripts/run_sample_scan.py`: Executes a live scan and commits CSV/JSON exports.
 - `scripts/run_evaluation.py`: Evaluates detection precision/recall against `data/eval/labeled_documents.json`.
 - `scripts/capture_screenshots.mjs`: Captures viewport-only screenshots across `375px`, `768px`, and `1440px` in light and dark themes.
-- `scripts/record_demo_video.mjs`: Automates full-stack startup and records an end-to-end WebM product walkthrough video in `.agent-local/output/recordings/`.
+- `scripts/record_demo_video.mjs`: Automates full-stack startup, drives the end-to-end walkthrough, and encodes a Rec.709 H.264 MP4 video in `.agent-local/output/recordings/`.
 
 ## Environment Variables
 

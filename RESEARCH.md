@@ -80,3 +80,16 @@ Last verified: 2026-12-04.
   **Sources:**
 - DeepSeek API Docs (`https://api-docs.deepseek.com/`, `/quick_start/pricing`, `/guides/json_mode`, `/guides/thinking_mode`, opened 2026-12-04).
 - Artificial Analysis (`https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017`, opened 2026-12-04).
+
+## FastAPI OpenTelemetry Pin and Repo-Local H.264 Video Encoding (2026-12-04)
+
+**Brief:** Fix CI failure on fresh `fastapi 0.165.1` installs and encode standard Rec.709 H.264 MP4 demo recordings without global system installs.
+**Scope:** Inspected GitHub Actions run `47387988449` logs, PyPI metadata for `fastapi` (`0.165.1`), `opentelemetry-api` (`1.46.0`), and `imageio-ffmpeg` (`0.8.2`), plus Playwright bundled `ffmpeg` capabilities on 2026-12-04.
+**Findings:**
+
+- `opentelemetry-api 1.46.0` changed `get_logger` to require keyword-only `version`, causing `TypeError` inside `fastapi 0.165.1` (`fastapi/telemetry/_asgi.py:332`) during `TestClient` requests. Pinning `opentelemetry-api>=1.44.0,<1.46.0` resolves cleanly to `1.45.3`.
+- Playwright's bundled `ffmpeg` excludes `libx264` and records lossy MJPEG frames into untagged VP9 WebM, which shifts UI colours across players.
+- `imageio-ffmpeg 0.8.2` (BSD-2-Clause) provides a repo-local FFmpeg `9.0.2` binary with `libx264` and Rec.709 scaling filters inside `.venv`, passing `pip-audit` with zero vulnerabilities.
+  **Decision:** Pin `opentelemetry-api>=1.44.0,<1.46.0` and add `imageio-ffmpeg>=0.6.0` to `dev` dependencies in `pyproject.toml`, and capture lossless PNG compositor frames via CDP `Page.startScreencast` encoded directly to H.264 MP4 (`bt709`, `yuv420p`).
+  **Sources:**
+- GitHub Actions run `47387988449` logs and PyPI package metadata (`fastapi`, `opentelemetry-api`, `imageio-ffmpeg`, checked 2026-12-04).

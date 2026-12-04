@@ -1,7 +1,7 @@
 # Evaluation Report
 
 Purpose: benchmark precision, recall, ICP filter accuracy, and failure-case analysis on hand-labeled documents. Read when: tuning detection rules, evaluating LLM vs fallback performance, or reviewing signal quality.
-Last verified: 2026-12-03.
+Last verified: 2026-12-04.
 
 ## Benchmark Dataset
 

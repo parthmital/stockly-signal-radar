@@ -57,7 +57,7 @@ Public APIs (ATS, SEC EDGAR, Google News)
 ## Allowed Duplication
 
 - Literal test fixtures in `tests/` and `data/eval/labeled_documents.json` repeat domain phrases intentionally to stay self-contained and falsifiable.
-- Four small async function-header overlaps across `backend/app/connectors/` (`0.47%` total repository duplication in `jscpd`) reflect distinct external ATS API signatures and stay below the 3% check threshold.
+- Four small async function-header overlaps across `backend/app/connectors/` (`0.45%` total repository duplication in `jscpd`) reflect distinct external ATS API signatures and stay below the 3% check threshold.
 
 ## Growth Signals
 

@@ -7,7 +7,9 @@ Last verified: 2026-12-04.
 
 - Start local stack: `npm run dev` (or `npm run dev:no-open` in headless sessions)
 - Run all checks (ruff, import-linter, jscpd, eslint, pytest, vite build): `npm test`
+- Run one test file: `.venv/Scripts/python -m pytest tests/test_api_routes.py`
 - Run linters, boundaries, and clone check only: `npm run lint`
+- Build frontend: `npm run build`
 - Run live sample scan: `.venv/Scripts/python scripts/run_sample_scan.py`
 - Run evaluation benchmark: `.venv/Scripts/python scripts/run_evaluation.py`
 
