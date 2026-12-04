@@ -46,7 +46,7 @@ Prerequisites: Python 3.12+ (tested on 3.13.18) and Node.js 22+ (tested on v24.1
 | -------- | -------------------------------------------- | ---------------- | ------------------------ |
 | Backend  | Python, FastAPI, Pydantic, httpx, defusedxml | 3.13 / 0.165     | `backend/app/`           |
 | Storage  | SQLite 3, JSON file cache                    | Stdlib           | `backend/app/storage.py` |
-| Frontend | React, TypeScript, Vite, Radix UI, Lucide    | 19.0 / 5.9 / 6.4 | `frontend/src/`          |
+| Frontend | React, TypeScript, Vite, Radix UI, Lucide    | 19.0 / 5.9 / 8.4 | `frontend/src/`          |
 | Quality  | ruff, import-linter, jscpd, eslint, pytest   | Current dev      | `scripts/run_checks.mjs` |
 
 ## Structure

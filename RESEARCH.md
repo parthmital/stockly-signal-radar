@@ -63,6 +63,6 @@ Last verified: 2026-12-04.
 - Linear and Stripe show hairline-divided summary strips and strict neutral chrome where only the primary CTA and active selection carry accent colour.
 - Common Room and Clay show Account 360 evidence feeds paired with compact tabular account ranking.
 - Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-select`, `@radix-ui/react-tabs`, `@radix-ui/react-tooltip`) provides keyboard navigation, focus containment, and ARIA states across custom controls.
-  **Decision:** Adopt React 19, Vite 6, TypeScript, Radix UI primitives, Lucide icons, and CSS `light-dark()` with `prefers-color-scheme` and `forced-colors` support.
+  **Decision:** Adopt React 19, Vite 8, TypeScript, Radix UI primitives, Lucide icons, and CSS `light-dark()` with `prefers-color-scheme` and `forced-colors` support.
   **Sources:**
 - Modern Web Guidance CLI guides retrieved 2026-12-03 and 2026-12-04.
